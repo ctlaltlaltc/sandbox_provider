@@ -1,0 +1,56 @@
+src/polyfill/CapabilityDetector.ts
+  6db70b988c807592 76
+src/factory/SandboxProviderFactory.ts
+  6db70b988c807592 38,47-50,55-56,60,62,64,67,75-77,82-83,86-106
+tests/mocks/MockSandboxAdapter.ts
+  6db70b988c807592 75,130,169-170,183,237,295,310,352
+src/adapters/OpenSandboxAdapter.ts
+  6db70b988c807592 114,117,120,157,160,163,178,382-386,390
+tests/mocks/MockCommandExecution.ts
+  6db70b988c807592 38-39,86
+src/polyfill/CommandPolyfillService.ts
+  6db70b988c807592 251
+tests/unit/polyfill/CommandPolyfillService.test.ts
+  6db70b988c807592 236-240
+biome.json
+  1f4a21a338e0f64b 1,3-9,11-17,19-43
+package.json
+  1f4a21a338e0f64b 20-23,37-44
+src/errors/CommandExecutionError.ts
+  6db70b988c807592 25
+tests/integration/minimal-provider.test.ts
+  6db70b988c807592 61-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.0.36",
+  "base_commit_sha": "3fc64e8139933e172024b3a0186032b49da07776",
+  "prompts": {
+    "1f4a21a338e0f64b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bfc50dad-a837-4167-9940-ab8ab00d1ec3",
+        "model": "kimi-for-coding"
+      },
+      "human_author": "Jon <ljp@sangfor.com.cn>",
+      "messages": [],
+      "total_additions": 55,
+      "total_deletions": 8,
+      "accepted_lines": 52,
+      "overriden_lines": 3
+    },
+    "6db70b988c807592": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6cb284ab-e53e-4d56-8390-14fed3f8c7ec",
+        "model": "kimi-for-coding"
+      },
+      "human_author": "Jon <ljp@sangfor.com.cn>",
+      "messages": [],
+      "total_additions": 165,
+      "total_deletions": 71,
+      "accepted_lines": 141,
+      "overriden_lines": 0
+    }
+  }
+}
