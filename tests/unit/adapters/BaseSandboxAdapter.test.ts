@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach } from 'bun:test';
-import { MockSandboxAdapter } from '../../mocks/MockSandboxAdapter';
-import { createFullCapabilities, createMinimalCapabilities } from '../../../src/types';
+import { beforeEach, describe, expect, it } from 'bun:test';
 import { FeatureNotSupportedError } from '../../../src/errors';
+import { createFullCapabilities, createMinimalCapabilities } from '../../../src/types';
+import { MockSandboxAdapter } from '../../mocks/MockSandboxAdapter';
 
 describe('BaseSandboxAdapter', () => {
   describe('with full capabilities (native filesystem)', () => {
@@ -26,9 +26,7 @@ describe('BaseSandboxAdapter', () => {
     });
 
     it('should use native writeFiles', async () => {
-      const results = await adapter.writeFiles([
-        { path: '/new.txt', data: 'World' },
-      ]);
+      const results = await adapter.writeFiles([{ path: '/new.txt', data: 'World' }]);
       expect(results[0].error).toBeNull();
       expect(results[0].bytesWritten).toBe(5);
 
@@ -45,12 +43,9 @@ describe('BaseSandboxAdapter', () => {
     it('should support streaming when capability is present', async () => {
       const stdoutChunks: string[] = [];
 
-      await adapter.executeStream(
-        'echo streaming',
-        {
-          onStdout: (msg) => stdoutChunks.push(msg.text),
-        }
-      );
+      await adapter.executeStream('echo streaming', {
+        onStdout: (msg) => stdoutChunks.push(msg.text),
+      });
 
       expect(stdoutChunks.length).toBeGreaterThan(0);
     });
@@ -105,9 +100,7 @@ describe('BaseSandboxAdapter', () => {
     });
 
     it('should route writeFiles through polyfill', async () => {
-      const results = await adapter.writeFiles([
-        { path: '/test.txt', data: 'content' },
-      ]);
+      const results = await adapter.writeFiles([{ path: '/test.txt', data: 'content' }]);
       // Polyfill will fail because no mock command is set up
       expect(results[0].error).not.toBeNull();
     });
@@ -115,12 +108,9 @@ describe('BaseSandboxAdapter', () => {
     it('should use fallback for streaming when not supported', async () => {
       const stdoutChunks: string[] = [];
 
-      await adapter.executeStream(
-        'echo test',
-        {
-          onStdout: (msg) => stdoutChunks.push(msg.text),
-        }
-      );
+      await adapter.executeStream('echo test', {
+        onStdout: (msg) => stdoutChunks.push(msg.text),
+      });
 
       // Should still work via fallback (execute + call handlers)
       expect(stdoutChunks.length).toBeGreaterThan(0);

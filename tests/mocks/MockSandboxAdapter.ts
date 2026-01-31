@@ -1,28 +1,28 @@
 import { BaseSandboxAdapter } from '../../src/adapters/BaseSandboxAdapter';
+import { FeatureNotSupportedError } from '../../src/errors';
 import type {
-  ProviderCapabilities,
-  SandboxConfig,
-  SandboxId,
-  SandboxInfo,
-  SandboxStatus,
-  SandboxMetrics,
+  ContentReplaceEntry,
+  DirectoryEntry,
   ExecuteOptions,
   ExecuteResult,
-  StreamHandlers,
+  FileDeleteResult,
+  FileInfo,
   FileReadResult,
   FileWriteEntry,
   FileWriteResult,
-  FileDeleteResult,
-  DirectoryEntry,
-  FileInfo,
-  PermissionEntry,
-  SearchResult,
   MoveEntry,
-  ContentReplaceEntry,
+  PermissionEntry,
+  ProviderCapabilities,
   ReadFileOptions,
+  SandboxConfig,
+  SandboxId,
+  SandboxInfo,
+  SandboxMetrics,
+  SandboxStatus,
+  SearchResult,
+  StreamHandlers,
 } from '../../src/types';
 import { createFullCapabilities } from '../../src/types';
-import { FeatureNotSupportedError } from '../../src/errors';
 
 /**
  * Mock adapter for testing the base class behavior.
@@ -59,10 +59,7 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
 
   // Mock control methods
   setFile(path: string, content: Uint8Array | string): void {
-    this.files.set(
-      path,
-      typeof content === 'string' ? new TextEncoder().encode(content) : content
-    );
+    this.files.set(path, typeof content === 'string' ? new TextEncoder().encode(content) : content);
   }
 
   getFile(path: string): Uint8Array | undefined {
@@ -75,7 +72,7 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
   }
 
   // Lifecycle methods (stubs)
-  async create(config: SandboxConfig): Promise<void> {
+  async create(_config: SandboxConfig): Promise<void> {
     this._status = { state: 'Running' };
   }
 
@@ -130,7 +127,7 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
   // Command execution (native)
   protected async nativeExecute(
     command: string,
-    options?: ExecuteOptions
+    _options?: ExecuteOptions
   ): Promise<ExecuteResult> {
     // Handle specific commands for polyfill tests
     if (command.includes('nproc')) {
@@ -169,8 +166,8 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
   }
 
   protected async nativeExecuteBackground(
-    command: string,
-    options?: ExecuteOptions
+    _command: string,
+    _options?: ExecuteOptions
   ): Promise<{ sessionId: string; kill(): Promise<void> }> {
     return {
       sessionId: 'mock-session',
@@ -183,7 +180,7 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
   // Filesystem (native when capabilities allow)
   protected async nativeReadFiles(
     paths: string[],
-    options?: ReadFileOptions
+    _options?: ReadFileOptions
   ): Promise<FileReadResult[]> {
     return paths.map((path) => {
       const content = this.files.get(path);
@@ -198,9 +195,7 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
     });
   }
 
-  protected async nativeWriteFiles(
-    entries: FileWriteEntry[]
-  ): Promise<FileWriteResult[]> {
+  protected async nativeWriteFiles(entries: FileWriteEntry[]): Promise<FileWriteResult[]> {
     return entries.map((entry) => {
       try {
         let data: Uint8Array;
@@ -226,9 +221,7 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
     });
   }
 
-  protected async nativeDeleteFiles(
-    paths: string[]
-  ): Promise<FileDeleteResult[]> {
+  protected async nativeDeleteFiles(paths: string[]): Promise<FileDeleteResult[]> {
     return paths.map((path) => {
       const existed = this.files.has(path);
       this.files.delete(path);
@@ -241,7 +234,7 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
     const seen = new Set<string>();
 
     for (const filePath of this.files.keys()) {
-      if (filePath.startsWith(path + '/') || filePath.startsWith(path)) {
+      if (filePath.startsWith(`${path}/`) || filePath.startsWith(path)) {
         const relativePath = filePath.slice(path.length).replace(/^\//, '');
         const name = relativePath.split('/')[0];
         if (!seen.has(name)) {
@@ -260,9 +253,7 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
     return entries;
   }
 
-  protected async nativeGetFileInfo(
-    paths: string[]
-  ): Promise<Map<string, FileInfo>> {
+  protected async nativeGetFileInfo(paths: string[]): Promise<Map<string, FileInfo>> {
     const info = new Map<string, FileInfo>();
     for (const path of paths) {
       const content = this.files.get(path);
@@ -288,9 +279,7 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
     }
   }
 
-  protected async nativeReplaceContent(
-    entries: ContentReplaceEntry[]
-  ): Promise<void> {
+  protected async nativeReplaceContent(entries: ContentReplaceEntry[]): Promise<void> {
     for (const { path, oldContent, newContent } of entries) {
       const content = this.files.get(path);
       if (content) {
@@ -303,7 +292,7 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
 
   protected async nativeCreateDirectories(
     paths: string[],
-    options?: { mode?: number; owner?: string; group?: string }
+    _options?: { mode?: number; owner?: string; group?: string }
   ): Promise<void> {
     for (const path of paths) {
       this.directories.add(path);
@@ -318,7 +307,7 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
       this.directories.delete(path);
       if (options?.recursive) {
         for (const filePath of this.files.keys()) {
-          if (filePath.startsWith(path + '/')) {
+          if (filePath.startsWith(`${path}/`)) {
             this.files.delete(filePath);
           }
         }
@@ -326,9 +315,7 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
     }
   }
 
-  protected async nativeReadFileStream(
-    path: string
-  ): Promise<ReadableStream<Uint8Array>> {
+  protected async nativeReadFileStream(path: string): Promise<ReadableStream<Uint8Array>> {
     const content = this.files.get(path);
     if (!content) {
       throw new Error(`File not found: ${path}`);
@@ -362,16 +349,11 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
     this.files.set(path, combined);
   }
 
-  protected async nativeSetPermissions(
-    entries: PermissionEntry[]
-  ): Promise<void> {
+  protected async nativeSetPermissions(_entries: PermissionEntry[]): Promise<void> {
     // No-op in mock
   }
 
-  protected async nativeSearch(
-    pattern: string,
-    path?: string
-  ): Promise<SearchResult[]> {
+  protected async nativeSearch(pattern: string, path?: string): Promise<SearchResult[]> {
     const results: SearchResult[] = [];
     const regex = new RegExp(pattern.replace(/\*/g, '.*'));
     for (const filePath of this.files.keys()) {

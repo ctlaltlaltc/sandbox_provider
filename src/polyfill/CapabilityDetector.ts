@@ -26,9 +26,7 @@ export class CapabilityDetector {
   /**
    * Check if a specific capability is supported.
    */
-  hasCapability<K extends keyof ProviderCapabilities>(
-    capability: K
-  ): ProviderCapabilities[K] {
+  hasCapability<K extends keyof ProviderCapabilities>(capability: K): ProviderCapabilities[K] {
     return this.capabilities[capability];
   }
 
@@ -75,7 +73,7 @@ export class CapabilityDetector {
     const checkCapability = (name: keyof ProviderCapabilities, needsPolyfill?: () => boolean) => {
       if (this.capabilities[name]) {
         native.push(name);
-      } else if (needsPolyfill && needsPolyfill()) {
+      } else if (needsPolyfill?.()) {
         polyfilled.push(name);
       } else if (needsPolyfill) {
         unsupported.push(name);

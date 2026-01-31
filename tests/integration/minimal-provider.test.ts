@@ -1,7 +1,7 @@
-import { describe, it, expect } from 'bun:test';
+import { describe, expect, it } from 'bun:test';
 import {
   MinimalProviderAdapter,
-  MinimalProviderConnection,
+  type MinimalProviderConnection,
 } from '../../src/adapters/MinimalProviderAdapter';
 
 /**
@@ -58,7 +58,10 @@ describe('MinimalProvider Integration', () => {
           const match = command.match(/cat "(.+?)" \| base64 -w 0/);
           const path = match?.[1]?.replace(/\\"/g, '"');
           if (path && mockFs.has(path)) {
-            const content = mockFs.get(path)!;
+            const content = mockFs.get(path);
+            if (!content) {
+              return { stdout: '', stderr: 'cat: No such file', exitCode: 1 };
+            }
             const binary = Array.from(content)
               .map((b) => String.fromCharCode(b.charCodeAt(0)))
               .join('');
@@ -98,10 +101,7 @@ describe('MinimalProvider Integration', () => {
 
           const uniqueEntries = [...new Set(entries)];
           const output = uniqueEntries
-            .map(
-              (e) =>
-                `-rw-r--r-- 1 user group 100 2024-01-15T10:00:00 ${e}`
-            )
+            .map((e) => `-rw-r--r-- 1 user group 100 2024-01-15T10:00:00 ${e}`)
             .join('\n');
 
           return { stdout: output, stderr: '', exitCode: 0 };

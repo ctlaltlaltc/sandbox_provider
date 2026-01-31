@@ -1,14 +1,14 @@
 export {
-  bytesToBase64,
   base64ToBytes,
-  stringToBase64,
   base64ToString,
+  bytesToBase64,
+  stringToBase64,
 } from './base64';
 
 export {
   asyncIterableToBuffer,
   bufferToReadableStream,
-  stringToReadableStream,
   readableStreamToAsyncIterable,
   streamToString,
+  stringToReadableStream,
 } from './streams';

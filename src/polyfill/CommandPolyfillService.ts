@@ -1,14 +1,7 @@
-import {
-  DirectoryEntry,
-  FileInfo,
-  SearchResult,
-} from '../types';
-import { ICommandExecution } from '../interfaces';
-import {
-  FileOperationError,
-  CommandExecutionError,
-} from '../errors';
-import { bytesToBase64, base64ToBytes } from '../utils/base64';
+import { CommandExecutionError, FileOperationError } from '../errors';
+import type { ICommandExecution } from '../interfaces';
+import type { DirectoryEntry, FileInfo, SearchResult } from '../types';
+import { base64ToBytes, bytesToBase64 } from '../utils/base64';
 
 /**
  * Service that implements filesystem operations via command execution.
@@ -30,9 +23,7 @@ export class CommandPolyfillService {
    */
   async readFile(path: string): Promise<Uint8Array> {
     try {
-      const result = await this.executor.execute(
-        `cat "${this.escapePath(path)}" | base64 -w 0`
-      );
+      const result = await this.executor.execute(`cat "${this.escapePath(path)}" | base64 -w 0`);
       if (result.exitCode !== 0) {
         throw this.createFileError(path, result.stderr);
       }
@@ -49,11 +40,7 @@ export class CommandPolyfillService {
   /**
    * Read a portion of a file via dd + base64.
    */
-  async readFileRange(
-    path: string,
-    start: number,
-    end?: number
-  ): Promise<Uint8Array> {
+  async readFileRange(path: string, start: number, end?: number): Promise<Uint8Array> {
     const length = end ? end - start : '';
     const cmd = `dd if="${this.escapePath(
       path
@@ -125,9 +112,7 @@ export class CommandPolyfillService {
 
     for (const path of paths) {
       try {
-        const result = await this.executor.execute(
-          `rm -f "${this.escapePath(path)}"`
-        );
+        const result = await this.executor.execute(`rm -f "${this.escapePath(path)}"`);
         results.push({
           path,
           success: result.exitCode === 0,
@@ -155,9 +140,7 @@ export class CommandPolyfillService {
     options?: { mode?: number; owner?: string; group?: string }
   ): Promise<void> {
     for (const path of paths) {
-      const result = await this.executor.execute(
-        `mkdir -p "${this.escapePath(path)}"`
-      );
+      const result = await this.executor.execute(`mkdir -p "${this.escapePath(path)}"`);
       if (result.exitCode !== 0) {
         throw new FileOperationError(
           `Failed to create directory: ${result.stderr}`,
@@ -168,9 +151,7 @@ export class CommandPolyfillService {
 
       // Set permissions if specified
       if (options?.mode) {
-        await this.executor.execute(
-          `chmod ${options.mode.toString(8)} "${this.escapePath(path)}"`
-        );
+        await this.executor.execute(`chmod ${options.mode.toString(8)} "${this.escapePath(path)}"`);
       }
 
       // Set ownership if specified
@@ -191,17 +172,12 @@ export class CommandPolyfillService {
     paths: string[],
     options?: { recursive?: boolean; force?: boolean }
   ): Promise<void> {
-    const flags = [
-      options?.recursive !== false ? '-r' : '',
-      options?.force !== false ? '-f' : '',
-    ]
+    const flags = [options?.recursive !== false ? '-r' : '', options?.force !== false ? '-f' : '']
       .filter(Boolean)
       .join('');
 
     for (const path of paths) {
-      const result = await this.executor.execute(
-        `rm ${flags} "${this.escapePath(path)}"`
-      );
+      const result = await this.executor.execute(`rm ${flags} "${this.escapePath(path)}"`);
       if (result.exitCode !== 0) {
         throw new FileOperationError(
           `Failed to delete directory: ${result.stderr}`,
@@ -221,11 +197,7 @@ export class CommandPolyfillService {
     );
 
     if (result.stdout.includes('DIRECTORY_NOT_FOUND')) {
-      throw new FileOperationError(
-        'Directory not found',
-        path,
-        'FILE_NOT_FOUND'
-      );
+      throw new FileOperationError('Directory not found', path, 'FILE_NOT_FOUND');
     }
 
     return this.parseLsOutput(result.stdout, path);
@@ -276,7 +248,7 @@ export class CommandPolyfillService {
             isSymlink: parts[6].includes('symbolic link'),
           });
         }
-      } catch (error) {
+      } catch (_error) {
         // Skip files that can't be stat'd
       }
     }
@@ -343,9 +315,7 @@ export class CommandPolyfillService {
   /**
    * Move/rename files via mv command.
    */
-  async moveFiles(
-    entries: { source: string; destination: string }[]
-  ): Promise<void> {
+  async moveFiles(entries: { source: string; destination: string }[]): Promise<void> {
     for (const { source, destination } of entries) {
       const result = await this.executor.execute(
         `mv "${this.escapePath(source)}" "${this.escapePath(destination)}"`
@@ -418,15 +388,11 @@ export class CommandPolyfillService {
     const timestamp = Date.now();
 
     // Get CPU count
-    const cpuResult = await this.executor.execute(
-      'nproc 2>/dev/null || echo "1"'
-    );
+    const cpuResult = await this.executor.execute('nproc 2>/dev/null || echo "1"');
     const cpuCount = parseInt(cpuResult.stdout.trim(), 10) || 1;
 
     // Get memory info from /proc/meminfo
-    const memResult = await this.executor.execute(
-      'cat /proc/meminfo 2>/dev/null || echo "FAILED"'
-    );
+    const memResult = await this.executor.execute('cat /proc/meminfo 2>/dev/null || echo "FAILED"');
 
     let memoryTotalMiB = 0;
     let memoryUsedMiB = 0;
@@ -481,7 +447,7 @@ export class CommandPolyfillService {
       // Parse ls -la format:
       // drwxr-xr-x 2 user group 4096 2024-01-15T10:30:00 filename
       const match = line.match(
-        /^([\-dl])([\-rwxsStT]{9})\s+\d+\s+\S+\s+\S+\s+(\d+)\s+(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})\s+(.+)$/
+        /^([-dl])([-rwxsStT]{9})\s+\d+\s+\S+\s+\S+\s+(\d+)\s+(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})\s+(.+)$/
       );
 
       if (match) {

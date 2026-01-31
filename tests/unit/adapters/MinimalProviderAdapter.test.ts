@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach } from 'bun:test';
+import { beforeEach, describe, expect, it } from 'bun:test';
 import {
   MinimalProviderAdapter,
-  MinimalProviderConnection,
+  type MinimalProviderConnection,
 } from '../../../src/adapters/MinimalProviderAdapter';
 import { FeatureNotSupportedError } from '../../../src/errors';
 
@@ -143,9 +143,7 @@ describe('MinimalProviderAdapter', () => {
     });
 
     it('should write files via polyfill', async () => {
-      const results = await adapter.writeFiles([
-        { path: '/test.txt', data: 'content' },
-      ]);
+      const results = await adapter.writeFiles([{ path: '/test.txt', data: 'content' }]);
       // Polyfill service handles the write
       expect(results).toBeDefined();
     });
@@ -211,12 +209,9 @@ describe('MinimalProviderAdapter', () => {
     it('should fallback to execute when streaming not supported', async () => {
       const stdoutChunks: string[] = [];
 
-      await adapter.executeStream(
-        'echo test',
-        {
-          onStdout: (msg) => stdoutChunks.push(msg.text),
-        }
-      );
+      await adapter.executeStream('echo test', {
+        onStdout: (msg) => stdoutChunks.push(msg.text),
+      });
 
       expect(stdoutChunks.length).toBeGreaterThan(0);
     });

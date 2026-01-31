@@ -1,9 +1,4 @@
-import {
-  SandboxConfig,
-  SandboxId,
-  SandboxInfo,
-  SandboxStatus,
-} from '../types';
+import type { SandboxConfig, SandboxId, SandboxInfo, SandboxStatus } from '../types';
 
 /**
  * Interface for sandbox lifecycle operations.
@@ -68,4 +63,3 @@ export interface ISandboxLifecycle {
    */
   renewExpiration(additionalSeconds: number): Promise<void>;
 }
-

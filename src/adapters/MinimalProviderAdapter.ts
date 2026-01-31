@@ -1,31 +1,28 @@
-import { BaseSandboxAdapter } from './BaseSandboxAdapter';
+import { FeatureNotSupportedError, FileOperationError } from '../errors';
 import {
-  type ProviderCapabilities,
+  type ContentReplaceEntry,
   createMinimalCapabilities,
-  SandboxConfig,
-  SandboxId,
-  SandboxInfo,
-  SandboxStatus,
-  SandboxMetrics,
-  ExecuteOptions,
-  ExecuteResult,
-  StreamHandlers,
-  FileReadResult,
-  FileWriteEntry,
-  FileWriteResult,
-  FileDeleteResult,
-  DirectoryEntry,
-  FileInfo,
-  PermissionEntry,
-  SearchResult,
-  MoveEntry,
-  ContentReplaceEntry,
-  ReadFileOptions,
+  type DirectoryEntry,
+  type ExecuteOptions,
+  type ExecuteResult,
+  type FileDeleteResult,
+  type FileInfo,
+  type FileReadResult,
+  type FileWriteEntry,
+  type FileWriteResult,
+  type MoveEntry,
+  type PermissionEntry,
+  type ProviderCapabilities,
+  type ReadFileOptions,
+  type SandboxConfig,
+  type SandboxId,
+  type SandboxInfo,
+  type SandboxMetrics,
+  type SandboxStatus,
+  type SearchResult,
+  type StreamHandlers,
 } from '../types';
-import {
-  FileOperationError,
-  FeatureNotSupportedError,
-} from '../errors';
+import { BaseSandboxAdapter } from './BaseSandboxAdapter';
 
 /**
  * Connection interface for minimal providers.
@@ -166,10 +163,7 @@ export class MinimalProviderAdapter extends BaseSandboxAdapter {
 
   // ==================== Command Execution (Native) ====================
 
-  protected async nativeExecute(
-    command: string,
-    options?: ExecuteOptions
-  ): Promise<ExecuteResult> {
+  protected async nativeExecute(command: string, options?: ExecuteOptions): Promise<ExecuteResult> {
     if (!this.connection) {
       throw new Error('Not connected to minimal provider');
     }
@@ -189,7 +183,7 @@ export class MinimalProviderAdapter extends BaseSandboxAdapter {
     // Handle environment variables
     if (options?.env && Object.keys(options.env).length > 0) {
       const envVars = Object.entries(options.env)
-        .map(([k, v]) => `${k}="${v.replace(/"/g, '\"')}"`)
+        .map(([k, v]) => `${k}="${v.replace(/"/g, '"')}"`)
         .join(' ');
       finalCommand = `export ${envVars} && ${finalCommand}`;
     }
@@ -264,131 +258,64 @@ export class MinimalProviderAdapter extends BaseSandboxAdapter {
     _options?: ReadFileOptions
   ): Promise<FileReadResult[]> {
     // This should never be called - polyfill is always used
-    throw new FileOperationError(
-      'Native filesystem not supported',
-      '',
-      'TRANSFER_ERROR'
-    );
+    throw new FileOperationError('Native filesystem not supported', '', 'TRANSFER_ERROR');
   }
 
-  protected async nativeWriteFiles(
-    _entries: FileWriteEntry[]
-  ): Promise<FileWriteResult[]> {
-    throw new FileOperationError(
-      'Native filesystem not supported',
-      '',
-      'TRANSFER_ERROR'
-    );
+  protected async nativeWriteFiles(_entries: FileWriteEntry[]): Promise<FileWriteResult[]> {
+    throw new FileOperationError('Native filesystem not supported', '', 'TRANSFER_ERROR');
   }
 
-  protected async nativeDeleteFiles(
-    _paths: string[]
-  ): Promise<FileDeleteResult[]> {
-    throw new FileOperationError(
-      'Native filesystem not supported',
-      '',
-      'TRANSFER_ERROR'
-    );
+  protected async nativeDeleteFiles(_paths: string[]): Promise<FileDeleteResult[]> {
+    throw new FileOperationError('Native filesystem not supported', '', 'TRANSFER_ERROR');
   }
 
   protected async nativeListDirectory(_path: string): Promise<DirectoryEntry[]> {
-    throw new FileOperationError(
-      'Native filesystem not supported',
-      '',
-      'TRANSFER_ERROR'
-    );
+    throw new FileOperationError('Native filesystem not supported', '', 'TRANSFER_ERROR');
   }
 
-  protected async nativeGetFileInfo(
-    _paths: string[]
-  ): Promise<Map<string, FileInfo>> {
-    throw new FileOperationError(
-      'Native filesystem not supported',
-      '',
-      'TRANSFER_ERROR'
-    );
+  protected async nativeGetFileInfo(_paths: string[]): Promise<Map<string, FileInfo>> {
+    throw new FileOperationError('Native filesystem not supported', '', 'TRANSFER_ERROR');
   }
 
   protected async nativeMoveFiles(_entries: MoveEntry[]): Promise<void> {
-    throw new FileOperationError(
-      'Native filesystem not supported',
-      '',
-      'TRANSFER_ERROR'
-    );
+    throw new FileOperationError('Native filesystem not supported', '', 'TRANSFER_ERROR');
   }
 
-  protected async nativeReplaceContent(
-    _entries: ContentReplaceEntry[]
-  ): Promise<void> {
-    throw new FileOperationError(
-      'Native filesystem not supported',
-      '',
-      'TRANSFER_ERROR'
-    );
+  protected async nativeReplaceContent(_entries: ContentReplaceEntry[]): Promise<void> {
+    throw new FileOperationError('Native filesystem not supported', '', 'TRANSFER_ERROR');
   }
 
   protected async nativeCreateDirectories(
     _paths: string[],
     _options?: { mode?: number; owner?: string; group?: string }
   ): Promise<void> {
-    throw new FileOperationError(
-      'Native filesystem not supported',
-      '',
-      'TRANSFER_ERROR'
-    );
+    throw new FileOperationError('Native filesystem not supported', '', 'TRANSFER_ERROR');
   }
 
   protected async nativeDeleteDirectories(
     _paths: string[],
     _options?: { recursive?: boolean; force?: boolean }
   ): Promise<void> {
-    throw new FileOperationError(
-      'Native filesystem not supported',
-      '',
-      'TRANSFER_ERROR'
-    );
+    throw new FileOperationError('Native filesystem not supported', '', 'TRANSFER_ERROR');
   }
 
-  protected nativeReadFileStream(
-    _path: string
-  ): AsyncIterable<Uint8Array> {
-    throw new FileOperationError(
-      'Native streaming not supported',
-      '',
-      'TRANSFER_ERROR'
-    );
+  protected nativeReadFileStream(_path: string): AsyncIterable<Uint8Array> {
+    throw new FileOperationError('Native streaming not supported', '', 'TRANSFER_ERROR');
   }
 
   protected async nativeWriteFileStream(
     _path: string,
     _stream: ReadableStream<Uint8Array>
   ): Promise<void> {
-    throw new FileOperationError(
-      'Native streaming not supported',
-      '',
-      'TRANSFER_ERROR'
-    );
+    throw new FileOperationError('Native streaming not supported', '', 'TRANSFER_ERROR');
   }
 
-  protected async nativeSetPermissions(
-    _entries: PermissionEntry[]
-  ): Promise<void> {
-    throw new FileOperationError(
-      'Native permissions not supported',
-      '',
-      'TRANSFER_ERROR'
-    );
+  protected async nativeSetPermissions(_entries: PermissionEntry[]): Promise<void> {
+    throw new FileOperationError('Native permissions not supported', '', 'TRANSFER_ERROR');
   }
 
-  protected async nativeSearch(
-    _pattern: string,
-    _path?: string
-  ): Promise<SearchResult[]> {
-    throw new FileOperationError(
-      'Native search not supported',
-      '',
-      'TRANSFER_ERROR'
-    );
+  protected async nativeSearch(_pattern: string, _path?: string): Promise<SearchResult[]> {
+    throw new FileOperationError('Native search not supported', '', 'TRANSFER_ERROR');
   }
 
   // ==================== Health Check ====================
@@ -409,21 +336,15 @@ export class MinimalProviderAdapter extends BaseSandboxAdapter {
     );
     const cpuCount = parseInt(cpuResult.stdout.trim(), 10) || 1;
 
-    const memResult = await this.execute(
-      'cat /proc/meminfo 2>/dev/null || echo "MemTotal: 0 kB"'
-    );
+    const memResult = await this.execute('cat /proc/meminfo 2>/dev/null || echo "MemTotal: 0 kB"');
     const memMatch = memResult.stdout.match(/MemTotal:\s+(\d+)\s+kB/);
-    const memoryTotalMiB = memMatch
-      ? Math.floor(parseInt(memMatch[1], 10) / 1024)
-      : 0;
+    const memoryTotalMiB = memMatch ? Math.floor(parseInt(memMatch[1], 10) / 1024) : 0;
 
     // Estimate used memory (very rough approximation)
     const memFreeMatch = memResult.stdout.match(/MemFree:\s+(\d+)\s+kB/);
     const memoryUsedMiB =
       memMatch && memFreeMatch
-        ? Math.floor(
-            (parseInt(memMatch[1], 10) - parseInt(memFreeMatch[1], 10)) / 1024
-          )
+        ? Math.floor((parseInt(memMatch[1], 10) - parseInt(memFreeMatch[1], 10)) / 1024)
         : 0;
 
     return {

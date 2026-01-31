@@ -1,4 +1,4 @@
-import { SandboxMetrics } from '../types';
+import type { SandboxMetrics } from '../types';
 
 /**
  * Interface for health checking and metrics.

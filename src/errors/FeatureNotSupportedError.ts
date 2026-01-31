@@ -10,10 +10,7 @@ export class FeatureNotSupportedError extends SandboxException {
     public readonly feature: string,
     public readonly provider: string
   ) {
-    super(
-      `Feature not supported by ${provider}: ${message}`,
-      'FEATURE_NOT_SUPPORTED'
-    );
+    super(`Feature not supported by ${provider}: ${message}`, 'FEATURE_NOT_SUPPORTED');
     this.name = 'FeatureNotSupportedError';
     Object.setPrototypeOf(this, FeatureNotSupportedError.prototype);
   }

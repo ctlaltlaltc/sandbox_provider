@@ -1,9 +1,5 @@
-import { ICommandExecution } from '../../src/interfaces';
-import {
-  ExecuteOptions,
-  ExecuteResult,
-  StreamHandlers,
-} from '../../src/types';
+import type { ICommandExecution } from '../../src/interfaces';
+import type { ExecuteOptions, ExecuteResult, StreamHandlers } from '../../src/types';
 
 /**
  * Mock implementation of ICommandExecution for testing.
@@ -39,7 +35,8 @@ export class MockCommandExecution implements ICommandExecution {
 
     // Check for exact match
     if (this.commands.has(command)) {
-      return this.commands.get(command)!;
+      const result = this.commands.get(command);
+      if (result) return result;
     }
 
     // Check for partial match (for commands with dynamic parts)
@@ -86,7 +83,7 @@ export class MockCommandExecution implements ICommandExecution {
     };
   }
 
-  async interrupt(sessionId: string): Promise<void> {
+  async interrupt(_sessionId: string): Promise<void> {
     // No-op in mock
   }
 }

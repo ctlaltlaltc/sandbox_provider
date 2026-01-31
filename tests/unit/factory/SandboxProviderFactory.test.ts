@@ -1,12 +1,6 @@
-import { describe, it, expect } from 'bun:test';
-import {
-  SandboxProviderFactory,
-  createSandbox,
-} from '../../../src/factory/SandboxProviderFactory';
-import {
-  OpenSandboxAdapter,
-  MinimalProviderAdapter,
-} from '../../../src/adapters';
+import { describe, expect, it } from 'bun:test';
+import { MinimalProviderAdapter, OpenSandboxAdapter } from '../../../src/adapters';
+import { createSandbox, SandboxProviderFactory } from '../../../src/factory/SandboxProviderFactory';
 
 describe('SandboxProviderFactory', () => {
   describe('create', () => {
@@ -58,8 +52,7 @@ describe('SandboxProviderFactory', () => {
 
   describe('registerProvider', () => {
     it('should allow registering custom providers', () => {
-      const customFactory = () =>
-        new MinimalProviderAdapter();
+      const customFactory = () => new MinimalProviderAdapter();
 
       SandboxProviderFactory.registerProvider('custom', customFactory);
 

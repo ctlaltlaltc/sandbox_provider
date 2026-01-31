@@ -1,8 +1,8 @@
-import { describe, it, expect, beforeEach } from 'bun:test';
-import { CommandPolyfillService } from '../../../src/polyfill/CommandPolyfillService';
-import { MockCommandExecution } from '../../mocks/MockCommandExecution';
+import { beforeEach, describe, expect, it } from 'bun:test';
 import { FileOperationError } from '../../../src/errors';
-import { bytesToBase64, base64ToBytes } from '../../../src/utils/base64';
+import { CommandPolyfillService } from '../../../src/polyfill/CommandPolyfillService';
+import { bytesToBase64 } from '../../../src/utils/base64';
+import { MockCommandExecution } from '../../mocks/MockCommandExecution';
 
 describe('CommandPolyfillService', () => {
   let mockExecutor: MockCommandExecution;
@@ -95,7 +95,7 @@ describe('CommandPolyfillService', () => {
         exitCode: 0,
       });
 
-      mockExecutor.mockCommand("cat > \"/test/text.txt\" << 'POLYFILL_EOF'", {
+      mockExecutor.mockCommand('cat > "/test/text.txt" << \'POLYFILL_EOF\'', {
         stdout: '',
         stderr: '',
         exitCode: 0,
@@ -222,7 +222,7 @@ drwxr-xr-x 2 user group 4096 2024-01-15T10:45:00 subdir`;
     it('should parse stat output', async () => {
       // Format: size|mtime|ctime|mode|user|group|type
       mockExecutor.mockCommand(
-        "stat -c '%s|%Y|%W|%a|%U|%G|%F' \"/test/file.txt\" 2>/dev/null || echo \"STAT_FAILED\"",
+        'stat -c \'%s|%Y|%W|%a|%U|%G|%F\' "/test/file.txt" 2>/dev/null || echo "STAT_FAILED"',
         {
           stdout: '1234|1705312200|1705311000|644|user|group|regular file',
           stderr: '',
@@ -233,17 +233,18 @@ drwxr-xr-x 2 user group 4096 2024-01-15T10:45:00 subdir`;
       const info = await polyfill.getFileInfo(['/test/file.txt']);
 
       expect(info.has('/test/file.txt')).toBe(true);
-      const fileInfo = info.get('/test/file.txt')!;
-      expect(fileInfo.size).toBe(1234);
-      expect(fileInfo.isFile).toBe(true);
-      expect(fileInfo.mode).toBe(0o644);
+      const fileInfo = info.get('/test/file.txt');
+      expect(fileInfo).toBeDefined();
+      expect(fileInfo?.size).toBe(1234);
+      expect(fileInfo?.isFile).toBe(true);
+      expect(fileInfo?.mode).toBe(0o644);
     });
   });
 
   describe('search', () => {
     it('should use find command for search', async () => {
       mockExecutor.mockCommand(
-        "find \"/home\" -name '*.txt' -print 2>/dev/null || echo \"FIND_FAILED\"",
+        'find "/home" -name \'*.txt\' -print 2>/dev/null || echo "FIND_FAILED"',
         {
           stdout: '/home/file1.txt\n/home/file2.txt',
           stderr: '',
@@ -260,7 +261,7 @@ drwxr-xr-x 2 user group 4096 2024-01-15T10:45:00 subdir`;
 
     it('should fallback to ls + grep if find not available', async () => {
       mockExecutor.mockCommand(
-        "find \"/home\" -name '*.log' -print 2>/dev/null || echo \"FIND_FAILED\"",
+        'find "/home" -name \'*.log\' -print 2>/dev/null || echo "FIND_FAILED"',
         {
           stdout: 'FIND_FAILED',
           stderr: '',

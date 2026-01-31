@@ -1,31 +1,30 @@
-import { BaseSandboxAdapter } from './BaseSandboxAdapter';
+import { ConnectionConfig, Sandbox } from '@alibaba-group/opensandbox';
 import {
-  type ProviderCapabilities,
+  type ContentReplaceEntry,
   createFullCapabilities,
-  SandboxConfig,
-  SandboxId,
-  SandboxInfo,
-  SandboxMetrics,
-  ExecuteOptions,
-  ExecuteResult,
-  StreamHandlers,
-  FileReadResult,
-  FileWriteEntry,
-  FileWriteResult,
-  FileDeleteResult,
-  DirectoryEntry,
-  FileInfo,
-  PermissionEntry,
-  SearchResult,
-  MoveEntry,
-  ContentReplaceEntry,
-  ReadFileOptions,
-  ImageSpec,
-  ResourceLimits,
-  NetworkPolicy,
+  type DirectoryEntry,
+  type ExecuteOptions,
+  type ExecuteResult,
+  type FileDeleteResult,
+  type FileInfo,
+  type FileReadResult,
+  type FileWriteEntry,
+  type FileWriteResult,
+  type ImageSpec,
+  type MoveEntry,
+  type PermissionEntry,
+  type ProviderCapabilities,
+  type ReadFileOptions,
+  type ResourceLimits,
+  type SandboxConfig,
+  type SandboxId,
+  type SandboxInfo,
+  type SandboxMetrics,
+  type SearchResult,
+  type StreamHandlers,
 } from '../types';
-import { Sandbox, ConnectionConfig } from '@alibaba-group/opensandbox';
 import { readableStreamToAsyncIterable } from '../utils/streams';
+import { BaseSandboxAdapter } from './BaseSandboxAdapter';
 
 /**
  * OpenSandbox provider adapter.
@@ -86,7 +85,9 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
   /**
    * Convert ImageSpec to SDK image format (string or { uri, auth }).
    */
-  private convertImageSpec(image: ImageSpec): string | { uri: string; auth?: { username: string; password: string } } {
+  private convertImageSpec(
+    image: ImageSpec
+  ): string | { uri: string; auth?: { username: string; password: string } } {
     // Build image reference: repository[:tag][@digest]
     let ref = image.repository;
     if (image.tag) {
@@ -101,24 +102,25 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
   /**
    * Convert ResourceLimits to SDK resource format (Record<string, string>).
    */
-  private convertResourceLimits(resourceLimits?: ResourceLimits): Record<string, string> | undefined {
+  private convertResourceLimits(
+    resourceLimits?: ResourceLimits
+  ): Record<string, string> | undefined {
     if (!resourceLimits) {
       return undefined;
     }
 
     const result: Record<string, string> = {};
     if (resourceLimits.cpuCount !== undefined) {
-      result['cpu'] = resourceLimits.cpuCount.toString();
+      result.cpu = resourceLimits.cpuCount.toString();
     }
     if (resourceLimits.memoryMiB !== undefined) {
-      result['memory'] = `${resourceLimits.memoryMiB}Mi`;
+      result.memory = `${resourceLimits.memoryMiB}Mi`;
     }
     if (resourceLimits.diskGiB !== undefined) {
-      result['disk'] = `${resourceLimits.diskGiB}Gi`;
+      result.disk = `${resourceLimits.diskGiB}Gi`;
     }
     return result;
   }
-
 
   /**
    * Parse SDK image string into ImageSpec.
@@ -152,13 +154,13 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
 
     const result: ResourceLimits = {};
 
-    const cpu = resource['cpu'];
+    const cpu = resource.cpu;
     if (cpu) {
       const cpuCount = parseInt(cpu, 10);
-      if (!isNaN(cpuCount)) result.cpuCount = cpuCount;
+      if (!Number.isNaN(cpuCount)) result.cpuCount = cpuCount;
     }
 
-    const memory = resource['memory'];
+    const memory = resource.memory;
     if (memory) {
       // Parse memory string like "512Mi" or "2Gi"
       const match = memory.match(/^(\d+)(Mi|Gi)$/);
@@ -173,7 +175,7 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
       }
     }
 
-    const disk = resource['disk'];
+    const disk = resource.disk;
     if (disk) {
       const match = disk.match(/^(\d+)(Gi)$/);
       if (match) {
@@ -321,8 +323,8 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     });
 
     // Combine stdout/stderr from logs arrays
-    const stdout = execution.logs.stdout.map(msg => msg.text).join('');
-    const stderr = execution.logs.stderr.map(msg => msg.text).join('');
+    const stdout = execution.logs.stdout.map((msg) => msg.text).join('');
+    const stderr = execution.logs.stderr.map((msg) => msg.text).join('');
 
     // Get exit code from first result, default to 0
     const exitCode = execution.result[0]?.exitCode ?? 0;
@@ -377,10 +379,15 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
       throw new Error('Execution ID not returned by SDK');
     }
 
+    const sandbox = this.sandbox;
+    if (!sandbox) {
+      throw new Error('Sandbox not initialized');
+    }
+
     return {
       sessionId: execution.id,
       kill: async () => {
-        await this.sandbox!.commands.interrupt(execution.id!);
+        await sandbox.commands.interrupt(execution.id);
       },
     };
   }
@@ -433,9 +440,7 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     return results;
   }
 
-  protected override async nativeWriteFiles(
-    entries: FileWriteEntry[]
-  ): Promise<FileWriteResult[]> {
+  protected override async nativeWriteFiles(entries: FileWriteEntry[]): Promise<FileWriteResult[]> {
     if (!this.sandbox) {
       throw new Error('Sandbox not initialized');
     }
@@ -464,13 +469,15 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
           size = 0; // Unknown for streams
         }
 
-        await this.sandbox.files.writeFiles([{
-          path: entry.path,
-          data,
-          mode: entry.mode,
-          owner: entry.owner,
-          group: entry.group,
-        }]);
+        await this.sandbox.files.writeFiles([
+          {
+            path: entry.path,
+            data,
+            mode: entry.mode,
+            owner: entry.owner,
+            group: entry.group,
+          },
+        ]);
 
         results.push({
           path: entry.path,
@@ -489,9 +496,7 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     return results;
   }
 
-  protected async nativeDeleteFiles(
-    paths: string[]
-  ): Promise<FileDeleteResult[]> {
+  protected async nativeDeleteFiles(paths: string[]): Promise<FileDeleteResult[]> {
     if (!this.sandbox) {
       throw new Error('Sandbox not initialized');
     }
@@ -522,9 +527,7 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     return this.sandbox.files.listDirectory(path);
   }
 
-  protected async nativeGetFileInfo(
-    paths: string[]
-  ): Promise<Map<string, FileInfo>> {
+  protected async nativeGetFileInfo(paths: string[]): Promise<Map<string, FileInfo>> {
     if (!this.sandbox) {
       throw new Error('Sandbox not initialized');
     }
@@ -549,19 +552,13 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     }
   }
 
-  protected async nativeReplaceContent(
-    entries: ContentReplaceEntry[]
-  ): Promise<void> {
+  protected async nativeReplaceContent(entries: ContentReplaceEntry[]): Promise<void> {
     if (!this.sandbox) {
       throw new Error('Sandbox not initialized');
     }
 
     for (const entry of entries) {
-      await this.sandbox.files.replaceContent(
-        entry.path,
-        entry.oldContent,
-        entry.newContent
-      );
+      await this.sandbox.files.replaceContent(entry.path, entry.oldContent, entry.newContent);
     }
   }
 
@@ -598,9 +595,7 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     }
   }
 
-  protected nativeReadFileStream(
-    path: string
-  ): AsyncIterable<Uint8Array> {
+  protected nativeReadFileStream(path: string): AsyncIterable<Uint8Array> {
     if (!this.sandbox) {
       throw new Error('Sandbox not initialized');
     }
@@ -620,9 +615,7 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     await this.sandbox.files.writeFile(path, stream);
   }
 
-  protected async nativeSetPermissions(
-    entries: PermissionEntry[]
-  ): Promise<void> {
+  protected async nativeSetPermissions(entries: PermissionEntry[]): Promise<void> {
     if (!this.sandbox) {
       throw new Error('Sandbox not initialized');
     }
@@ -636,10 +629,7 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     }
   }
 
-  protected async nativeSearch(
-    pattern: string,
-    path?: string
-  ): Promise<SearchResult[]> {
+  protected async nativeSearch(pattern: string, path?: string): Promise<SearchResult[]> {
     if (!this.sandbox) {
       throw new Error('Sandbox not initialized');
     }

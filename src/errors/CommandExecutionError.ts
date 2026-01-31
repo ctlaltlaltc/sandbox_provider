@@ -11,10 +11,7 @@ export class CommandExecutionError extends SandboxException {
     public readonly stdout: string,
     public readonly stderr: string
   ) {
-    super(
-      `Command failed with exit code ${exitCode}: ${message}`,
-      'COMMAND_FAILED'
-    );
+    super(`Command failed with exit code ${exitCode}: ${message}`, 'COMMAND_FAILED');
     this.name = 'CommandExecutionError';
     Object.setPrototypeOf(this, CommandExecutionError.prototype);
   }
@@ -25,7 +22,7 @@ export class CommandExecutionError extends SandboxException {
   getCombinedOutput(): string {
     let output = this.stdout || '';
     if (this.stderr) {
-      output += output ? '\n' + this.stderr : this.stderr;
+      output += output ? `\n${this.stderr}` : this.stderr;
     }
     return output;
   }

@@ -30,9 +30,7 @@ export async function asyncIterableToBuffer(
 /**
  * Convert a Uint8Array to a ReadableStream.
  */
-export function bufferToReadableStream(
-  buffer: Uint8Array
-): ReadableStream<Uint8Array> {
+export function bufferToReadableStream(buffer: Uint8Array): ReadableStream<Uint8Array> {
   return new ReadableStream({
     start(controller) {
       controller.enqueue(buffer);
@@ -74,7 +72,7 @@ export function readableStreamToAsyncIterable(
       } finally {
         reader.releaseLock();
       }
-    }
+    },
   };
 }
 
@@ -85,9 +83,7 @@ export async function streamToString(
   stream: ReadableStream<Uint8Array> | AsyncIterable<Uint8Array>
 ): Promise<string> {
   const iterable =
-    stream instanceof ReadableStream
-      ? readableStreamToAsyncIterable(stream)
-      : stream;
+    stream instanceof ReadableStream ? readableStreamToAsyncIterable(stream) : stream;
 
   const buffer = await asyncIterableToBuffer(iterable);
   return new TextDecoder().decode(buffer);

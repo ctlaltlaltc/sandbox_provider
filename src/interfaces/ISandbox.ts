@@ -1,8 +1,8 @@
 import type { ProviderCapabilities } from '../types';
-import { ISandboxLifecycle } from './ISandboxLifecycle';
-import { ICommandExecution } from './ICommandExecution';
-import { IFileSystem } from './IFileSystem';
-import { IHealthCheck } from './IHealthCheck';
+import type { ICommandExecution } from './ICommandExecution';
+import type { IFileSystem } from './IFileSystem';
+import type { IHealthCheck } from './IHealthCheck';
+import type { ISandboxLifecycle } from './ISandboxLifecycle';
 
 /**
  * Unified sandbox interface.
@@ -14,11 +14,7 @@ import { IHealthCheck } from './IHealthCheck';
  * Following Interface Segregation Principle, this interface
  * is composed of smaller, focused interfaces.
  */
-export interface ISandbox
-  extends ISandboxLifecycle,
-    ICommandExecution,
-    IFileSystem,
-    IHealthCheck {
+export interface ISandbox extends ISandboxLifecycle, ICommandExecution, IFileSystem, IHealthCheck {
   /** Provider name (e.g., 'opensandbox') */
   readonly provider: string;
 

@@ -1,8 +1,4 @@
-import {
-  ExecuteOptions,
-  ExecuteResult,
-  StreamHandlers,
-} from '../types';
+import type { ExecuteOptions, ExecuteResult, StreamHandlers } from '../types';
 
 /**
  * Interface for command execution within a sandbox.
@@ -27,11 +23,7 @@ export interface ICommandExecution {
    * @param options Execution options
    * @throws {CommandExecutionError} If command fails
    */
-  executeStream(
-    command: string,
-    handlers: StreamHandlers,
-    options?: ExecuteOptions
-  ): Promise<void>;
+  executeStream(command: string, handlers: StreamHandlers, options?: ExecuteOptions): Promise<void>;
 
   /**
    * Execute a command in the background.

@@ -19,14 +19,8 @@ export class TimeoutError extends SandboxException {
  * Thrown when waiting for sandbox readiness times out.
  */
 export class SandboxReadyTimeoutError extends SandboxException {
-  constructor(
-    sandboxId: string,
-    timeoutMs: number
-  ) {
-    super(
-      `Sandbox ${sandboxId} did not become ready within ${timeoutMs}ms`,
-      'READY_TIMEOUT'
-    );
+  constructor(sandboxId: string, timeoutMs: number) {
+    super(`Sandbox ${sandboxId} did not become ready within ${timeoutMs}ms`, 'READY_TIMEOUT');
     this.name = 'SandboxReadyTimeoutError';
     Object.setPrototypeOf(this, SandboxReadyTimeoutError.prototype);
   }

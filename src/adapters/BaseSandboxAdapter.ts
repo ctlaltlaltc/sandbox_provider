@@ -1,31 +1,28 @@
-import { ISandbox } from '../interfaces/ISandbox';
-import {
-  type ProviderCapabilities,
-  SandboxConfig,
-  SandboxId,
-  SandboxInfo,
-  SandboxStatus,
-  SandboxMetrics,
+import { FeatureNotSupportedError, SandboxReadyTimeoutError } from '../errors';
+import type { ISandbox } from '../interfaces/ISandbox';
+import { CapabilityDetector, CommandPolyfillService } from '../polyfill';
+import type {
+  ContentReplaceEntry,
+  DirectoryEntry,
   ExecuteOptions,
   ExecuteResult,
-  StreamHandlers,
+  FileDeleteResult,
+  FileInfo,
   FileReadResult,
   FileWriteEntry,
   FileWriteResult,
-  FileDeleteResult,
-  DirectoryEntry,
-  FileInfo,
-  PermissionEntry,
-  SearchResult,
   MoveEntry,
-  ContentReplaceEntry,
+  PermissionEntry,
+  ProviderCapabilities,
   ReadFileOptions,
+  SandboxConfig,
+  SandboxId,
+  SandboxInfo,
+  SandboxMetrics,
+  SandboxStatus,
+  SearchResult,
+  StreamHandlers,
 } from '../types';
-import { CommandPolyfillService, CapabilityDetector } from '../polyfill';
-import {
-  FeatureNotSupportedError,
-  SandboxReadyTimeoutError,
-} from '../errors';
 
 /**
  * Abstract base class for all sandbox adapters.
@@ -48,9 +45,7 @@ export abstract class BaseSandboxAdapter implements ISandbox {
 
   constructor() {
     // Will be initialized by subclasses with their capabilities
-    this.capabilityDetector = new CapabilityDetector(
-      this.getCapabilitiesForDetector()
-    );
+    this.capabilityDetector = new CapabilityDetector(this.getCapabilitiesForDetector());
   }
 
   /**
@@ -111,16 +106,12 @@ export abstract class BaseSandboxAdapter implements ISandbox {
   /**
    * Native file write - implement if nativeFileSystem is true.
    */
-  protected abstract nativeWriteFiles(
-    entries: FileWriteEntry[]
-  ): Promise<FileWriteResult[]>;
+  protected abstract nativeWriteFiles(entries: FileWriteEntry[]): Promise<FileWriteResult[]>;
 
   /**
    * Native file delete - implement if nativeFileSystem is true.
    */
-  protected abstract nativeDeleteFiles(
-    paths: string[]
-  ): Promise<FileDeleteResult[]>;
+  protected abstract nativeDeleteFiles(paths: string[]): Promise<FileDeleteResult[]>;
 
   /**
    * Native directory list - implement if nativeFileSystem is true.
@@ -130,9 +121,7 @@ export abstract class BaseSandboxAdapter implements ISandbox {
   /**
    * Native file info - implement if nativeFileSystem is true.
    */
-  protected abstract nativeGetFileInfo(
-    paths: string[]
-  ): Promise<Map<string, FileInfo>>;
+  protected abstract nativeGetFileInfo(paths: string[]): Promise<Map<string, FileInfo>>;
 
   /**
    * Native health check - implement if nativeHealthCheck is true.
@@ -244,10 +233,7 @@ export abstract class BaseSandboxAdapter implements ISandbox {
 
   // ==================== IFileSystem Implementation (with Polyfill Routing) ====================
 
-  async readFiles(
-    paths: string[],
-    options?: ReadFileOptions
-  ): Promise<FileReadResult[]> {
+  async readFiles(paths: string[], options?: ReadFileOptions): Promise<FileReadResult[]> {
     if (this.capabilities.nativeFileSystem) {
       return this.nativeReadFiles(paths, options);
     }
@@ -297,10 +283,7 @@ export abstract class BaseSandboxAdapter implements ISandbox {
         let bytesWritten: number;
 
         if (typeof entry.data === 'string') {
-          bytesWritten = await this.polyfillService.writeTextFile(
-            entry.path,
-            entry.data
-          );
+          bytesWritten = await this.polyfillService.writeTextFile(entry.path, entry.data);
         } else if (entry.data instanceof Uint8Array) {
           bytesWritten = await this.polyfillService.writeFile(entry.path, entry.data);
         } else if (entry.data instanceof ArrayBuffer) {
@@ -494,16 +477,13 @@ export abstract class BaseSandboxAdapter implements ISandbox {
         for await (const chunk of iterable) {
           yield chunk;
         }
-      }
+      },
     };
   }
 
   protected abstract nativeReadFileStream(path: string): AsyncIterable<Uint8Array>;
 
-  async writeFileStream(
-    path: string,
-    stream: ReadableStream<Uint8Array>
-  ): Promise<void> {
+  async writeFileStream(path: string, stream: ReadableStream<Uint8Array>): Promise<void> {
     if (!this.capabilities.supportsStreamingTransfer) {
       // Fallback: collect stream then write
       const reader = stream.getReader();

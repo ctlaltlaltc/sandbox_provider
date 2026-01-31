@@ -1,4 +1,5 @@
-import {
+import type {
+  ContentReplaceEntry,
   DirectoryEntry,
   FileDeleteResult,
   FileInfo,
@@ -7,9 +8,8 @@ import {
   FileWriteResult,
   MoveEntry,
   PermissionEntry,
-  SearchResult,
-  ContentReplaceEntry,
   ReadFileOptions,
+  SearchResult,
 } from '../types';
 
 /**
@@ -29,10 +29,7 @@ export interface IFileSystem {
    * @param options Read options
    * @returns Array of results (one per path, may include errors)
    */
-  readFiles(
-    paths: string[],
-    options?: ReadFileOptions
-  ): Promise<FileReadResult[]>;
+  readFiles(paths: string[], options?: ReadFileOptions): Promise<FileReadResult[]>;
 
   /**
    * Write files to the sandbox.
@@ -77,10 +74,7 @@ export interface IFileSystem {
    * @param path File path
    * @param stream Data stream
    */
-  writeFileStream(
-    path: string,
-    stream: ReadableStream<Uint8Array>
-  ): Promise<void>;
+  writeFileStream(path: string, stream: ReadableStream<Uint8Array>): Promise<void>;
 
   // ==================== Directory Operations ====================
 
