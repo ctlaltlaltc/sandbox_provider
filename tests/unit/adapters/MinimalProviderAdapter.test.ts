@@ -19,8 +19,6 @@ class MockConnection implements MinimalProviderConnection {
       return { stdout: '', stderr: 'Connection failed', exitCode: 1 };
     }
 
-    console.log('MOCK COMMAND:', JSON.stringify(command));
-
     // Simulate various command responses
     if (command.includes('echo PING')) {
       return { stdout: 'PING', stderr: '', exitCode: 0 };
@@ -32,7 +30,6 @@ class MockConnection implements MinimalProviderConnection {
 
     if (command.includes('/proc/meminfo')) {
       const stdout = 'MemTotal: 4096000 kB\nMemFree: 2048000 kB\nMemAvailable: 3072000 kB';
-      console.log('MEMINFO RETURN:', JSON.stringify(stdout));
       return {
         stdout,
         stderr: '',
@@ -77,7 +74,9 @@ drwxr-xr-x 3 user group 4096 2024-01-15T10:00:00 ..
     return { state: 'Running' as const };
   }
 
-  async close(): Promise<void> {}
+  async close(): Promise<void> {
+    // No-op
+  }
 }
 
 describe('MinimalProviderAdapter', () => {

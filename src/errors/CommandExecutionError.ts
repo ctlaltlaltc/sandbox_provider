@@ -4,16 +4,33 @@ import { SandboxException } from './SandboxException';
  * Thrown when command execution fails.
  */
 export class CommandExecutionError extends SandboxException {
+  public readonly exitCode?: number;
+  public readonly stdout?: string;
+  public readonly stderr?: string;
+  public readonly commandError?: Error;
+
   constructor(
     message: string,
     public readonly command: string,
-    public readonly exitCode: number,
-    public readonly stdout: string,
-    public readonly stderr: string
+    exitCodeOrCause?: number | Error,
+    stdout?: string,
+    stderr?: string
   ) {
-    super(`Command failed with exit code ${exitCode}: ${message}`, 'COMMAND_FAILED');
+    super(
+      message,
+      'COMMAND_FAILED',
+      exitCodeOrCause instanceof Error ? exitCodeOrCause : undefined
+    );
     this.name = 'CommandExecutionError';
     Object.setPrototypeOf(this, CommandExecutionError.prototype);
+
+    if (exitCodeOrCause instanceof Error) {
+      this.commandError = exitCodeOrCause;
+    } else {
+      this.exitCode = exitCodeOrCause;
+      this.stdout = stdout;
+      this.stderr = stderr;
+    }
   }
 
   /**

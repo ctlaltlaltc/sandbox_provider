@@ -5,8 +5,6 @@ export {
   type FileErrorCode,
   FileOperationError,
 } from './FileOperationError';
-export {
-  type SandboxErrorCode,
-  SandboxException,
-} from './SandboxException';
+export { type SandboxErrorCode, SandboxException } from './SandboxException';
+export { SandboxStateError } from './SandboxStateError';
 export { SandboxReadyTimeoutError, TimeoutError } from './TimeoutError';

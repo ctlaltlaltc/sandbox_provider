@@ -120,35 +120,42 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
     };
   }
 
-  async close(): Promise<void> {}
+  async close(): Promise<void> {
+    // No-op
+  }
 
-  protected async nativeRenewExpiration(_additionalSeconds: number): Promise<void> {}
+  protected async nativeRenewExpiration(_additionalSeconds: number): Promise<void> {
+    // No-op
+  }
 
   // Command execution (native)
+  private sessionCounter = 0;
+
   protected async nativeExecute(
     command: string,
     _options?: ExecuteOptions
   ): Promise<ExecuteResult> {
     // Handle specific commands for polyfill tests
     if (command.includes('nproc')) {
-      return { stdout: '2', stderr: '', exitCode: 0 };
+      return { stdout: '2', stderr: '', exitCode: 0, truncated: false };
     }
     if (command.includes('/proc/meminfo')) {
       const stdout = 'MemTotal: 4096000 kB\nMemFree: 2048000 kB\nMemAvailable: 3072000 kB';
-      return { stdout, stderr: '', exitCode: 0 };
+      return { stdout, stderr: '', exitCode: 0, truncated: false };
     }
     if (command.includes('echo "PING"')) {
-      return { stdout: 'PING', stderr: '', exitCode: 0 };
+      return { stdout: 'PING', stderr: '', exitCode: 0, truncated: false };
     }
     // Make cat write commands fail (cat with > or <<)
     if (command.includes('cat ') && (command.includes('>') || command.includes('<<'))) {
-      return { stdout: '', stderr: 'mock: write not implemented', exitCode: 1 };
+      return { stdout: '', stderr: 'mock: write not implemented', exitCode: 1, truncated: false };
     }
     // Default success for other commands
     return {
       stdout: `Executed: ${command}`,
       stderr: '',
       exitCode: 0,
+      truncated: false,
     };
   }
 
@@ -169,13 +176,18 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
     _command: string,
     _options?: ExecuteOptions
   ): Promise<{ sessionId: string; kill(): Promise<void> }> {
+    const sessionId = `mock-session-${++this.sessionCounter}`;
     return {
-      sessionId: 'mock-session',
-      kill: async () => {},
+      sessionId,
+      kill: async () => {
+        // No-op
+      },
     };
   }
 
-  protected async nativeInterrupt(_sessionId: string): Promise<void> {}
+  protected async nativeInterrupt(_sessionId: string): Promise<void> {
+    // No-op
+  }
 
   // Filesystem (native when capabilities allow)
   protected async nativeReadFiles(
@@ -315,17 +327,16 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
     }
   }
 
-  protected async nativeReadFileStream(path: string): Promise<ReadableStream<Uint8Array>> {
+  protected nativeReadFileStream(path: string): AsyncIterable<Uint8Array> {
     const content = this.files.get(path);
     if (!content) {
       throw new Error(`File not found: ${path}`);
     }
-    return new ReadableStream({
-      start(controller) {
-        controller.enqueue(content);
-        controller.close();
+    return {
+      [Symbol.asyncIterator]: async function* () {
+        yield content;
       },
-    });
+    };
   }
 
   protected async nativeWriteFileStream(
@@ -336,7 +347,9 @@ export class MockSandboxAdapter extends BaseSandboxAdapter {
     const chunks: Uint8Array[] = [];
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       chunks.push(value);
     }
     const totalLength = chunks.reduce((sum, c) => sum + c.length, 0);

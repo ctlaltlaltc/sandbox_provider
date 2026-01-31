@@ -1,30 +1,47 @@
 import { ConnectionConfig, Sandbox } from '@alibaba-group/opensandbox';
 import {
-  type ContentReplaceEntry,
-  createFullCapabilities,
-  type DirectoryEntry,
-  type ExecuteOptions,
-  type ExecuteResult,
-  type FileDeleteResult,
-  type FileInfo,
-  type FileReadResult,
-  type FileWriteEntry,
-  type FileWriteResult,
-  type ImageSpec,
-  type MoveEntry,
-  type PermissionEntry,
-  type ProviderCapabilities,
-  type ReadFileOptions,
-  type ResourceLimits,
-  type SandboxConfig,
-  type SandboxId,
-  type SandboxInfo,
-  type SandboxMetrics,
-  type SearchResult,
-  type StreamHandlers,
+  CommandExecutionError,
+  ConnectionError,
+  FeatureNotSupportedError,
+  SandboxStateError,
+} from '../errors';
+import type {
+  ContentReplaceEntry,
+  ExecuteOptions,
+  ExecuteResult,
+  FileDeleteResult,
+  FileInfo,
+  FileReadResult,
+  FileWriteEntry,
+  FileWriteResult,
+  ImageSpec,
+  MoveEntry,
+  PermissionEntry,
+  ProviderCapabilities,
+  ReadFileOptions,
+  ResourceLimits,
+  SandboxConfig,
+  SandboxId,
+  SandboxInfo,
+  SandboxMetrics,
+  SearchResult,
+  StreamHandlers,
 } from '../types';
+import { createFullCapabilities } from '../types/capabilities';
 import { readableStreamToAsyncIterable } from '../utils/streams';
 import { BaseSandboxAdapter } from './BaseSandboxAdapter';
+
+/**
+ * Connection configuration options for OpenSandboxAdapter.
+ */
+export interface OpenSandboxConnectionConfig {
+  /** Base URL for the OpenSandbox API (e.g., 'https://api.opensandbox.example.com') */
+  baseUrl?: string;
+  /** API key for authentication */
+  apiKey?: string;
+  /** TODO: add sandbox runtime type to user config when supported by SDK (docker | kubernetes) */
+  // and in constructor capabilities detection differences with runtime types to set capabilities accordingly
+}
 
 /**
  * OpenSandbox provider adapter.
@@ -32,27 +49,90 @@ import { BaseSandboxAdapter } from './BaseSandboxAdapter';
  * This is the "Gold Standard" implementation with full native
  * support for all features. Uses the OpenSandbox TypeScript SDK
  * for all operations.
+ *
+ * @example
+ * ```typescript
+ * const adapter = new OpenSandboxAdapter({
+ *   baseUrl: 'https://api.opensandbox.example.com',
+ *   apiKey: 'your-api-key'
+ * });
+ *
+ * await adapter.create({
+ *   image: { repository: 'node', tag: '18-alpine' }
+ * });
+ *
+ * const result = await adapter.execute('node --version');
+ * console.log(result.stdout); // v18.x.x
+ * ```
  */
 export class OpenSandboxAdapter extends BaseSandboxAdapter {
-  readonly provider = 'opensandbox';
-  readonly capabilities: ProviderCapabilities = createFullCapabilities();
+  /** Provider identifier */
+  readonly provider = 'opensandbox' as const;
 
-  private sandbox?: Sandbox;
-  private connection: ConnectionConfig;
+  /**
+   * Capability set - OpenSandbox supports most features natively.
+   * Note: nativeFileSystem is false because the SDK doesn't provide
+   * a native directory listing method (listDirectory uses command polyfill).
+   */
+  readonly capabilities: ProviderCapabilities = {
+    ...createFullCapabilities(),
+    nativeFileSystem: false,
+  };
+
+  /** Internal SDK sandbox instance */
+  private _sandbox?: Sandbox;
+
+  /** SDK connection configuration */
+  private _connection: ConnectionConfig;
+
+  /** Cached sandbox ID */
   private _id: SandboxId = '';
 
-  constructor(
-    private connectionConfig: {
-      baseUrl?: string;
-      apiKey?: string;
-    } = {}
-  ) {
+  /** Current adapter state */
+  private _connectionState: 'disconnected' | 'connecting' | 'connected' | 'closed' = 'disconnected';
+
+  /**
+   * Creates a new OpenSandboxAdapter instance.
+   *
+   * @param connectionConfig - Connection configuration options
+   */
+  constructor(private connectionConfig: OpenSandboxConnectionConfig = {}) {
     super();
-    this.connection = this.createConnectionConfig();
+    this._connection = this.createConnectionConfig();
+  }
+
+  /**
+   * Get the sandbox ID. Returns empty string if not created/connected.
+   */
+  get id(): SandboxId {
+    return this._id;
+  }
+
+  /**
+   * Get the current connection state.
+   */
+  get connectionState(): typeof this._connectionState {
+    return this._connectionState;
+  }
+
+  /**
+   * Get the underlying SDK sandbox instance.
+   * @throws {SandboxStateError} If sandbox is not initialized
+   */
+  private get sandbox(): Sandbox {
+    if (!this._sandbox) {
+      throw new SandboxStateError(
+        'Sandbox not initialized. Call create() or connect() first.',
+        this._connectionState,
+        'connected'
+      );
+    }
+    return this._sandbox;
   }
 
   /**
    * Create ConnectionConfig from adapter's connection options.
+   * Handles URL parsing with fallback to domain string.
    */
   private createConnectionConfig(): ConnectionConfig {
     const { baseUrl, apiKey } = this.connectionConfig;
@@ -62,45 +142,61 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
       return new ConnectionConfig({ apiKey });
     }
 
-    try {
-      // Parse URL to extract protocol and domain
-      const url = new URL(baseUrl);
-      const protocol = url.protocol.replace(':', '') as 'http' | 'https';
-      const domain = url.host;
-
-      return new ConnectionConfig({
-        protocol,
-        domain,
-        apiKey,
-      });
-    } catch {
-      // If baseUrl is not a valid URL, assume it's a domain string
-      return new ConnectionConfig({
-        domain: baseUrl,
-        apiKey,
-      });
-    }
+    // Pass the full URL as domain - SDK handles URL parsing internally
+    return new ConnectionConfig({
+      domain: baseUrl,
+      apiKey,
+    });
   }
 
+  // ==================== Image and Resource Conversion ====================
+
   /**
-   * Convert ImageSpec to SDK image format (string or { uri, auth }).
+   * Convert ImageSpec to SDK image format (string).
+   * Format: repository[:tag][@digest]
    */
-  private convertImageSpec(
-    image: ImageSpec
-  ): string | { uri: string; auth?: { username: string; password: string } } {
-    // Build image reference: repository[:tag][@digest]
-    let ref = image.repository;
+  private convertImageSpec(image: ImageSpec): string {
+    const parts: string[] = [image.repository];
+
     if (image.tag) {
-      ref += `:${image.tag}`;
+      parts.push(':', image.tag);
     }
     if (image.digest) {
-      ref += `@${image.digest}`;
+      parts.push('@', image.digest);
     }
-    return ref;
+
+    return parts.join('');
   }
 
   /**
-   * Convert ResourceLimits to SDK resource format (Record<string, string>).
+   * Parse SDK image string into ImageSpec.
+   * Handles formats: repository, repository:tag, repository@digest
+   */
+  private parseImageSpec(image: string): ImageSpec {
+    const atIndex = image.indexOf('@');
+
+    // Handle digest format first (repository@digest)
+    if (atIndex > -1) {
+      const repository = image.slice(0, atIndex);
+      const digest = image.slice(atIndex + 1);
+      return { repository, digest };
+    }
+
+    // Handle tag format (repository:tag)
+    const colonIndex = image.indexOf(':');
+    if (colonIndex > -1) {
+      const repository = image.slice(0, colonIndex);
+      const tag = image.slice(colonIndex + 1);
+      return { repository, tag };
+    }
+
+    // Just repository name
+    return { repository: image };
+  }
+
+  /**
+   * Convert ResourceLimits to SDK resource format.
+   * Maps cpuCount -> cpu, memoryMiB -> memory, diskGiB -> disk
    */
   private convertResourceLimits(
     resourceLimits?: ResourceLimits
@@ -110,6 +206,7 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     }
 
     const result: Record<string, string> = {};
+
     if (resourceLimits.cpuCount !== undefined) {
       result.cpu = resourceLimits.cpuCount.toString();
     }
@@ -119,53 +216,36 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     if (resourceLimits.diskGiB !== undefined) {
       result.disk = `${resourceLimits.diskGiB}Gi`;
     }
+
     return result;
   }
 
   /**
-   * Parse SDK image string into ImageSpec.
-   */
-  private parseImageSpec(image: string): ImageSpec {
-    // Parse string like "repository:tag" or "repository@digest"
-    const atIndex = image.indexOf('@');
-    const colonIndex = image.indexOf(':');
-
-    if (atIndex > -1) {
-      // Has digest
-      const repository = image.slice(0, atIndex);
-      const digest = image.slice(atIndex + 1);
-      return { repository, digest };
-    } else if (colonIndex > -1) {
-      // Has tag
-      const repository = image.slice(0, colonIndex);
-      const tag = image.slice(colonIndex + 1);
-      return { repository, tag };
-    } else {
-      // Only repository
-      return { repository: image };
-    }
-  }
-
-  /**
    * Parse SDK resource limits (Record<string, string>) to ResourceLimits.
+   * Handles memory format: 512Mi, 2Gi
    */
   private parseResourceLimits(resource?: Record<string, string>): ResourceLimits | undefined {
-    if (!resource) return undefined;
+    if (!resource) {
+      return undefined;
+    }
 
     const result: ResourceLimits = {};
 
+    // Parse CPU count
     const cpu = resource.cpu;
     if (cpu) {
-      const cpuCount = parseInt(cpu, 10);
-      if (!Number.isNaN(cpuCount)) result.cpuCount = cpuCount;
+      const cpuCount = Number.parseInt(cpu, 10);
+      if (!Number.isNaN(cpuCount)) {
+        result.cpuCount = cpuCount;
+      }
     }
 
+    // Parse memory (e.g., "512Mi" or "2Gi")
     const memory = resource.memory;
     if (memory) {
-      // Parse memory string like "512Mi" or "2Gi"
       const match = memory.match(/^(\d+)(Mi|Gi)$/);
       if (match) {
-        const value = parseInt(match[1], 10);
+        const value = Number.parseInt(match[1] || '0', 10);
         if (match[2] === 'Mi') {
           result.memoryMiB = value;
         } else {
@@ -175,11 +255,12 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
       }
     }
 
+    // Parse disk (e.g., "10Gi")
     const disk = resource.disk;
     if (disk) {
-      const match = disk.match(/^(\d+)(Gi)$/);
+      const match = disk.match(/^(\d+)Gi$/);
       if (match) {
-        const value = parseInt(match[1], 10);
+        const value = Number.parseInt(match[1] || '0', 10);
         result.diskGiB = value;
       }
     }
@@ -187,229 +268,454 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     return result;
   }
 
-  get id(): SandboxId {
-    return this._id;
-  }
-
   // ==================== Lifecycle Methods ====================
 
+  /**
+   * Create a new sandbox with the given configuration.
+   *
+   * @param config - Sandbox configuration
+   * @throws {ConnectionError} If connection to the API fails
+   * @throws {CommandExecutionError} If sandbox creation fails
+   */
   async create(config: SandboxConfig): Promise<void> {
-    // Convert ImageSpec to SDK image format
-    const image = this.convertImageSpec(config.image);
+    this._connectionState = 'connecting';
 
-    // Convert resourceLimits to SDK resource format
-    const resource = this.convertResourceLimits(config.resourceLimits);
+    try {
+      const image = this.convertImageSpec(config.image);
+      const resource = this.convertResourceLimits(config.resourceLimits);
 
-    // Note: networkPolicy conversion not implemented
-    // const networkPolicy = config.networkPolicy
-    //   ? this.convertNetworkPolicy(config.networkPolicy)
-    //   : undefined;
+      this._sandbox = await Sandbox.create({
+        connectionConfig: this._connection,
+        image,
+        entrypoint: config.entrypoint,
+        timeoutSeconds: config.timeout,
+        resource,
+        env: config.env,
+        metadata: config.metadata,
+      });
 
-    this.sandbox = await Sandbox.create({
-      connectionConfig: this.connection,
-      image,
-      entrypoint: config.entrypoint,
-      timeoutSeconds: config.timeout,
-      resource,
-      env: config.env,
-      metadata: config.metadata,
-      // networkPolicy,
-    });
+      this._id = this._sandbox.id;
+      this._status = { state: 'Running' };
+      this._connectionState = 'connected';
 
-    this._id = this.sandbox.id;
-    this._status = { state: 'Running' };
-
-    // Initialize polyfill service if needed (though unlikely for OpenSandbox)
-    this.initializePolyfillService(this);
+      // Initialize polyfill service if needed (unlikely for OpenSandbox)
+      this.initializePolyfillService(this);
+    } catch (error) {
+      this._connectionState = 'disconnected';
+      throw new ConnectionError('Failed to create sandbox', this.connectionConfig.baseUrl, error);
+    }
   }
 
   /**
    * Connect to an existing OpenSandbox instance.
+   *
+   * @param sandboxId - The ID of the sandbox to connect to
+   * @throws {ConnectionError} If connection fails or sandbox not found
    */
   async connect(sandboxId: string): Promise<void> {
-    this.sandbox = await Sandbox.connect({
-      sandboxId,
-      connectionConfig: this.connection,
-    });
-    this._id = this.sandbox.id;
-    this._status = { state: 'Running' };
-    this.initializePolyfillService(this);
+    this._connectionState = 'connecting';
+
+    try {
+      this._sandbox = await Sandbox.connect({
+        sandboxId,
+        connectionConfig: this._connection,
+      });
+
+      this._id = this._sandbox.id;
+      this._status = { state: 'Running' };
+      this._connectionState = 'connected';
+
+      this.initializePolyfillService(this);
+    } catch (error) {
+      this._connectionState = 'disconnected';
+      throw new ConnectionError(
+        `Failed to connect to sandbox ${sandboxId}`,
+        this.connectionConfig.baseUrl,
+        error
+      );
+    }
   }
 
+  /**
+   * Start a stopped or paused sandbox.
+   * For OpenSandbox, this resumes from paused state if applicable.
+   *
+   * @throws {SandboxStateError} If sandbox is not initialized
+   */
   async start(): Promise<void> {
-    // OpenSandbox sandboxes start automatically on creation
-    // This could be used to resume from paused state
     if (this._status.state === 'Paused') {
       await this.resume();
     }
   }
 
+  /**
+   * Stop the sandbox (graceful shutdown).
+   *
+   * @throws {SandboxStateError} If sandbox is not initialized
+   */
   async stop(): Promise<void> {
-    await this.sandbox?.kill();
-    this._status = { state: 'Deleted' };
+    try {
+      await this.sandbox.kill();
+      this._status = { state: 'Deleted' };
+      this._connectionState = 'disconnected';
+    } catch (error) {
+      throw new CommandExecutionError(
+        'Failed to stop sandbox',
+        'stop',
+        error instanceof Error ? error : undefined
+      );
+    }
   }
 
+  /**
+   * Pause a running sandbox.
+   *
+   * @throws {SandboxStateError} If sandbox is not initialized
+   * @throws {FeatureNotSupportedError} If pause is not supported by the runtime
+   * @throws {CommandExecutionError} If pause fails
+   */
   async pause(): Promise<void> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
+    try {
+      await this.sandbox.pause();
+      this._status = { state: 'Paused' };
+    } catch (error) {
+      // Check if this is a "not supported" error from the SDK
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === 'SANDBOX::API_NOT_SUPPORTED'
+      ) {
+        throw new FeatureNotSupportedError(
+          'Pause operation is not supported by this runtime (e.g., Kubernetes)',
+          'pause',
+          this.provider
+        );
+      }
+      throw new CommandExecutionError(
+        'Failed to pause sandbox',
+        'pause',
+        error instanceof Error ? error : undefined
+      );
     }
-    await this.sandbox.pause();
-    this._status = { state: 'Paused' };
   }
 
+  /**
+   * Resume a paused sandbox.
+   *
+   * @throws {SandboxStateError} If sandbox is not initialized
+   * @throws {FeatureNotSupportedError} If resume is not supported by the runtime
+   * @throws {CommandExecutionError} If resume fails
+   */
   async resume(): Promise<void> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
+    try {
+      // resume() returns a fresh Sandbox instance
+      this._sandbox = await this.sandbox.resume();
+      this._id = this.sandbox.id;
+      this._status = { state: 'Running' };
+    } catch (error) {
+      // Check if this is a "not supported" error from the SDK
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === 'SANDBOX::API_NOT_SUPPORTED'
+      ) {
+        throw new FeatureNotSupportedError(
+          'Resume operation is not supported by this runtime (e.g., Kubernetes)',
+          'resume',
+          this.provider
+        );
+      }
+      throw new CommandExecutionError(
+        'Failed to resume sandbox',
+        'resume',
+        error instanceof Error ? error : undefined
+      );
     }
-    // resume() returns a fresh Sandbox instance
-    this.sandbox = await this.sandbox.resume();
-    this._id = this.sandbox.id;
-    this._status = { state: 'Running' };
   }
 
+  /**
+   * Delete the sandbox permanently.
+   *
+   * @throws {SandboxStateError} If sandbox is not initialized
+   * @throws {CommandExecutionError} If deletion fails
+   */
   async delete(): Promise<void> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
+    try {
+      await this.sandbox.kill();
+      this._status = { state: 'Deleted' };
+      this._connectionState = 'disconnected';
+    } catch (error) {
+      throw new CommandExecutionError(
+        'Failed to delete sandbox',
+        'delete',
+        error instanceof Error ? error : undefined
+      );
     }
-    await this.sandbox.kill();
-    this._status = { state: 'Deleted' };
   }
 
+  /**
+   * Get detailed information about the sandbox.
+   *
+   * @returns Sandbox information
+   * @throws {SandboxStateError} If sandbox is not initialized
+   */
   async getInfo(): Promise<SandboxInfo> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
+    try {
+      const info = await this.sandbox.getInfo();
+      return {
+        id: info.id,
+        image: typeof info.image === 'string' ? this.parseImageSpec(info.image) : info.image,
+        entrypoint: info.entrypoint,
+        metadata: info.metadata,
+        status: info.status,
+        createdAt: info.createdAt,
+        expiresAt: info.expiresAt,
+        resourceLimits: this.parseResourceLimits(
+          (info as Record<string, unknown>).resourceLimits as Record<string, string> | undefined
+        ),
+      };
+    } catch (error) {
+      throw new CommandExecutionError(
+        'Failed to get sandbox info',
+        'getInfo',
+        error instanceof Error ? error : undefined
+      );
     }
-    const info = await this.sandbox.getInfo();
-    return {
-      id: info.id,
-      image: this.parseImageSpec(info.image),
-      entrypoint: info.entrypoint,
-      metadata: info.metadata,
-      status: info.status,
-      createdAt: info.createdAt,
-      expiresAt: info.expiresAt,
-      resourceLimits: this.parseResourceLimits(info.resourceLimits),
-    };
   }
 
+  /**
+   * Close the connection and release resources.
+   */
   async close(): Promise<void> {
-    await this.sandbox?.close();
-  }
-
-  async renewExpiration(additionalSeconds: number): Promise<void> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
+    try {
+      await this._sandbox?.close();
+    } finally {
+      this._sandbox = undefined;
+      this._id = '';
+      this._connectionState = 'closed';
+      this._status = { state: 'Deleted' };
     }
-    await this.sandbox.renew(additionalSeconds);
   }
 
+  /**
+   * Renew the sandbox expiration.
+   *
+   * @param additionalSeconds - Seconds to extend the expiration by
+   * @throws {SandboxStateError} If sandbox is not initialized
+   * @throws {CommandExecutionError} If renewal fails
+   */
+  async renewExpiration(additionalSeconds: number): Promise<void> {
+    try {
+      await this.sandbox.renew(additionalSeconds);
+    } catch (error) {
+      throw new CommandExecutionError(
+        'Failed to renew sandbox expiration',
+        'renew',
+        error instanceof Error ? error : undefined
+      );
+    }
+  }
+
+  /**
+   * Native implementation of expiration renewal.
+   */
   protected override async nativeRenewExpiration(additionalSeconds: number): Promise<void> {
     await this.renewExpiration(additionalSeconds);
   }
 
   // ==================== Command Execution ====================
 
+  /**
+   * Execute a command and wait for completion.
+   *
+   * @param command - The command to execute
+   * @param options - Execution options
+   * @returns Execution result with stdout, stderr, and exit code
+   * @throws {SandboxStateError} If sandbox is not initialized
+   * @throws {CommandExecutionError} If execution fails
+   */
   protected override async nativeExecute(
     command: string,
     options?: ExecuteOptions
   ): Promise<ExecuteResult> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
+    try {
+      const execution = await this.sandbox.commands.run(command, {
+        workingDirectory: options?.workingDirectory,
+        background: options?.background,
+      });
+
+      // Combine stdout/stderr from logs arrays
+      const stdout = execution.logs.stdout.map((msg) => msg.text).join('');
+      const stderr = execution.logs.stderr.map((msg) => msg.text).join('');
+
+      // Get exit code from first result, default to 0
+      const exitCode = execution.result[0]?.exitCode ?? 0;
+
+      // Determine if output was truncated by comparing content lengths
+      const stdoutLength = execution.logs.stdout.reduce((sum, msg) => sum + msg.text.length, 0);
+      const stderrLength = execution.logs.stderr.reduce((sum, msg) => sum + msg.text.length, 0);
+
+      // OpenSandbox SDK truncates output at 1MB per stream by default
+      const MaxOutputSize = 1024 * 1024;
+      const truncated = stdoutLength >= MaxOutputSize || stderrLength >= MaxOutputSize;
+
+      return {
+        stdout,
+        stderr,
+        exitCode,
+        truncated,
+      };
+    } catch (error) {
+      throw new CommandExecutionError(
+        `Command execution failed: ${command}`,
+        command,
+        error instanceof Error ? error : undefined
+      );
     }
-
-    const execution = await this.sandbox.commands.run(command, {
-      workingDirectory: options?.workingDirectory,
-      background: options?.background,
-    });
-
-    // Combine stdout/stderr from logs arrays
-    const stdout = execution.logs.stdout.map((msg) => msg.text).join('');
-    const stderr = execution.logs.stderr.map((msg) => msg.text).join('');
-
-    // Get exit code from first result, default to 0
-    const exitCode = execution.result[0]?.exitCode ?? 0;
-    const truncated = false; // TODO: determine if truncated from SDK
-
-    return {
-      stdout,
-      stderr,
-      exitCode,
-      truncated,
-    };
   }
 
+  /**
+   * Execute a command with streaming output.
+   *
+   * @param command - The command to execute
+   * @param handlers - Stream handlers for output
+   * @param options - Execution options
+   * @throws {SandboxStateError} If sandbox is not initialized
+   * @throws {CommandExecutionError} If execution fails
+   */
   protected override async nativeExecuteStream(
     command: string,
     handlers: StreamHandlers,
     options?: ExecuteOptions
   ): Promise<void> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
-    }
-
-    await this.sandbox.commands.run(
-      command,
-      {
-        workingDirectory: options?.workingDirectory,
-        background: options?.background,
-      },
-      {
-        onStdout: handlers.onStdout,
-        onStderr: handlers.onStderr,
-        onExecutionComplete: handlers.onComplete,
-        onError: handlers.onError,
+    try {
+      // SDK types may vary, use type assertions for compatibility
+      const sdkHandlers: Record<string, unknown> = {};
+      if (handlers.onStdout) {
+        sdkHandlers.onStdout = handlers.onStdout;
       }
-    );
+      if (handlers.onStderr) {
+        sdkHandlers.onStderr = handlers.onStderr;
+      }
+      if (handlers.onComplete) {
+        sdkHandlers.onExecutionComplete = handlers.onComplete;
+      }
+      if (handlers.onError) {
+        sdkHandlers.onError = handlers.onError;
+      }
+
+      await this.sandbox.commands.run(
+        command,
+        {
+          workingDirectory: options?.workingDirectory,
+          background: options?.background,
+        },
+        sdkHandlers as {
+          onStdout?: (msg: { text: string }) => void | Promise<void>;
+          onStderr?: (msg: { text: string }) => void | Promise<void>;
+          onExecutionComplete?: (result: { exitCode?: number }) => void | Promise<void>;
+          onError?: (err: { message: string }) => void | Promise<void>;
+        }
+      );
+    } catch (error) {
+      throw new CommandExecutionError(
+        `Streaming command execution failed: ${command}`,
+        command,
+        error instanceof Error ? error : undefined
+      );
+    }
   }
 
+  /**
+   * Execute a command in the background.
+   *
+   * @param command - The command to execute
+   * @param options - Execution options
+   * @returns Handle with sessionId and kill function
+   * @throws {SandboxStateError} If sandbox is not initialized
+   * @throws {CommandExecutionError} If execution fails
+   */
   protected override async nativeExecuteBackground(
     command: string,
     options?: ExecuteOptions
   ): Promise<{ sessionId: string; kill(): Promise<void> }> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
+    try {
+      const execution = await this.sandbox.commands.run(command, {
+        workingDirectory: options?.workingDirectory,
+        background: true,
+      });
+
+      if (!execution.id) {
+        throw new CommandExecutionError(
+          'Background execution did not return a session ID',
+          command
+        );
+      }
+
+      const sessionId = execution.id;
+      const sandbox = this.sandbox;
+
+      return {
+        sessionId,
+        kill: async (): Promise<void> => {
+          try {
+            await sandbox.commands.interrupt(sessionId);
+          } catch (error) {
+            throw new CommandExecutionError(
+              `Failed to kill background session ${sessionId}`,
+              'interrupt',
+              error instanceof Error ? error : undefined
+            );
+          }
+        },
+      };
+    } catch (error) {
+      if (error instanceof CommandExecutionError) {
+        throw error;
+      }
+      throw new CommandExecutionError(
+        `Background command execution failed: ${command}`,
+        command,
+        error instanceof Error ? error : undefined
+      );
     }
-
-    const execution = await this.sandbox.commands.run(command, {
-      workingDirectory: options?.workingDirectory,
-      background: true,
-    });
-
-    if (!execution.id) {
-      throw new Error('Execution ID not returned by SDK');
-    }
-
-    const sandbox = this.sandbox;
-    if (!sandbox) {
-      throw new Error('Sandbox not initialized');
-    }
-
-    return {
-      sessionId: execution.id,
-      kill: async () => {
-        await sandbox.commands.interrupt(execution.id);
-      },
-    };
   }
 
+  /**
+   * Interrupt/kill a running command session.
+   *
+   * @param sessionId - The session ID from executeBackground
+   * @throws {SandboxStateError} If sandbox is not initialized
+   * @throws {CommandExecutionError} If interruption fails
+   */
   protected override async nativeInterrupt(sessionId: string): Promise<void> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
+    try {
+      await this.sandbox.commands.interrupt(sessionId);
+    } catch (error) {
+      throw new CommandExecutionError(
+        `Failed to interrupt session ${sessionId}`,
+        'interrupt',
+        error instanceof Error ? error : undefined
+      );
     }
-
-    await this.sandbox.commands.interrupt(sessionId);
   }
 
   // ==================== File System Operations ====================
 
+  /**
+   * Read files from the sandbox.
+   *
+   * @param paths - Array of file paths to read
+   * @param options - Read options
+   * @returns Array of results (one per path)
+   * @throws {SandboxStateError} If sandbox is not initialized
+   */
   protected override async nativeReadFiles(
     paths: string[],
     options?: ReadFileOptions
   ): Promise<FileReadResult[]> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
-    }
-
     const results: FileReadResult[] = [];
 
     for (const path of paths) {
@@ -417,13 +723,10 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
         let content: Uint8Array;
 
         if (options?.range) {
-          // Read specific range
-          const data = await this.sandbox.files.readBytes(path, {
+          content = await this.sandbox.files.readBytes(path, {
             range: options.range,
           });
-          content = data;
         } else {
-          // Read entire file
           content = await this.sandbox.files.readBytes(path);
         }
 
@@ -440,34 +743,19 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     return results;
   }
 
+  /**
+   * Write files to the sandbox.
+   *
+   * @param entries - Files to write
+   * @returns Array of results with bytes written
+   * @throws {SandboxStateError} If sandbox is not initialized
+   */
   protected override async nativeWriteFiles(entries: FileWriteEntry[]): Promise<FileWriteResult[]> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
-    }
-
     const results: FileWriteResult[] = [];
 
     for (const entry of entries) {
       try {
-        let data: Uint8Array | Blob | ReadableStream<Uint8Array>;
-        let size: number;
-
-        if (typeof entry.data === 'string') {
-          data = new TextEncoder().encode(entry.data);
-          size = data.length;
-        } else if (entry.data instanceof Uint8Array) {
-          data = entry.data;
-          size = data.length;
-        } else if (entry.data instanceof ArrayBuffer) {
-          data = new Uint8Array(entry.data);
-          size = data.length;
-        } else if (entry.data instanceof Blob) {
-          data = entry.data;
-          size = data.size;
-        } else {
-          data = entry.data;
-          size = 0; // Unknown for streams
-        }
+        const { data, size } = this.normalizeWriteData(entry.data);
 
         await this.sandbox.files.writeFiles([
           {
@@ -496,16 +784,50 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     return results;
   }
 
-  protected async nativeDeleteFiles(paths: string[]): Promise<FileDeleteResult[]> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
+  /**
+   * Normalize write data to Uint8Array/Blob/ReadableStream and calculate size.
+   */
+  private normalizeWriteData(
+    data: string | Uint8Array | ArrayBuffer | Blob | ReadableStream<Uint8Array>
+  ): {
+    data: Uint8Array | Blob | ReadableStream<Uint8Array>;
+    size: number;
+  } {
+    if (typeof data === 'string') {
+      const encoded = new TextEncoder().encode(data);
+      return { data: encoded, size: encoded.length };
     }
 
+    if (data instanceof Uint8Array) {
+      return { data, size: data.length };
+    }
+
+    if (data instanceof ArrayBuffer) {
+      const uint8Array = new Uint8Array(data);
+      return { data: uint8Array, size: uint8Array.length };
+    }
+
+    if (data instanceof Blob) {
+      return { data, size: data.size };
+    }
+
+    // ReadableStream - size unknown until consumed
+    return { data, size: 0 };
+  }
+
+  /**
+   * Delete files from the sandbox.
+   *
+   * @param paths - Files to delete
+   * @returns Array of results
+   * @throws {SandboxStateError} If sandbox is not initialized
+   */
+  protected async nativeDeleteFiles(paths: string[]): Promise<FileDeleteResult[]> {
     const results: FileDeleteResult[] = [];
 
     for (const path of paths) {
       try {
-        await this.sandbox.files.deleteFile(path);
+        await this.sandbox.files.deleteFiles([path]);
         results.push({ path, success: true, error: null });
       } catch (error) {
         results.push({
@@ -519,21 +841,16 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     return results;
   }
 
-  protected async nativeListDirectory(path: string): Promise<DirectoryEntry[]> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
-    }
-
-    return this.sandbox.files.listDirectory(path);
-  }
-
+  /**
+   * Get file/directory information.
+   *
+   * @param paths - Paths to query
+   * @returns Map of path to file info
+   * @throws {SandboxStateError} If sandbox is not initialized
+   */
   protected async nativeGetFileInfo(paths: string[]): Promise<Map<string, FileInfo>> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
-    }
-
-    const infoMap = new Map<string, FileInfo>();
     const infos = await this.sandbox.files.getFileInfo(paths);
+    const infoMap = new Map<string, FileInfo>();
 
     for (const [path, info] of Object.entries(infos)) {
       infoMap.set(path, info);
@@ -542,36 +859,56 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     return infoMap;
   }
 
+  /**
+   * Move/rename files.
+   *
+   * @param entries - Move operations to perform
+   * @throws {SandboxStateError} If sandbox is not initialized
+   */
   protected async nativeMoveFiles(entries: MoveEntry[]): Promise<void> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
-    }
-
     for (const entry of entries) {
-      await this.sandbox.files.moveFile(entry.source, entry.destination);
+      await this.sandbox.files.moveFiles([
+        { source: entry.source, destination: entry.destination },
+      ]);
     }
   }
 
+  /**
+   * Replace content within files.
+   *
+   * @param entries - Replacement operations
+   * @throws {SandboxStateError} If sandbox is not initialized
+   */
   protected async nativeReplaceContent(entries: ContentReplaceEntry[]): Promise<void> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
-    }
-
     for (const entry of entries) {
-      await this.sandbox.files.replaceContent(entry.path, entry.oldContent, entry.newContent);
+      await (
+        this.sandbox.files as unknown as {
+          replaceContents(path: string, oldContent: string, newContent: string): Promise<void>;
+        }
+      ).replaceContents(entry.path, entry.oldContent, entry.newContent);
     }
   }
 
+  /**
+   * Create directories.
+   *
+   * @param paths - Directories to create
+   * @param options - Directory options (mode, owner, group)
+   * @throws {SandboxStateError} If sandbox is not initialized
+   */
   protected async nativeCreateDirectories(
     paths: string[],
     options?: { mode?: number; owner?: string; group?: string }
   ): Promise<void> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
-    }
-
     for (const path of paths) {
-      await this.sandbox.files.createDirectory(path, {
+      await (
+        this.sandbox.files as unknown as {
+          createDirectories(
+            path: string,
+            options?: { mode?: number; owner?: string; group?: string }
+          ): Promise<void>;
+        }
+      ).createDirectories(path, {
         mode: options?.mode,
         owner: options?.owner,
         group: options?.group,
@@ -579,47 +916,67 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     }
   }
 
+  /**
+   * Delete directories.
+   *
+   * @param paths - Directories to delete
+   * @param options - Options (recursive, force)
+   * @throws {SandboxStateError} If sandbox is not initialized
+   */
   protected async nativeDeleteDirectories(
     paths: string[],
     options?: { recursive?: boolean; force?: boolean }
   ): Promise<void> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
-    }
-
     for (const path of paths) {
-      await this.sandbox.files.deleteDirectory(path, {
+      await (
+        this.sandbox.files as unknown as {
+          deleteDirectories(
+            path: string,
+            options?: { recursive?: boolean; force?: boolean }
+          ): Promise<void>;
+        }
+      ).deleteDirectories(path, {
         recursive: options?.recursive,
         force: options?.force,
       });
     }
   }
 
+  /**
+   * Read a file as a stream.
+   *
+   * @param path - File path
+   * @returns Async iterable of file chunks
+   * @throws {SandboxStateError} If sandbox is not initialized
+   */
   protected nativeReadFileStream(path: string): AsyncIterable<Uint8Array> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
-    }
-
-    const stream = this.sandbox.files.readStream(path);
+    const stream = (
+      this.sandbox.files as unknown as { readStream(path: string): ReadableStream<Uint8Array> }
+    ).readStream(path);
     return readableStreamToAsyncIterable(stream);
   }
 
+  /**
+   * Write a file from a stream.
+   *
+   * @param path - File path
+   * @param stream - Data stream
+   * @throws {SandboxStateError} If sandbox is not initialized
+   */
   protected async nativeWriteFileStream(
     path: string,
     stream: ReadableStream<Uint8Array>
   ): Promise<void> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
-    }
-
-    await this.sandbox.files.writeFile(path, stream);
+    await this.sandbox.files.writeFiles([{ path, data: stream }]);
   }
 
+  /**
+   * Set file permissions.
+   *
+   * @param entries - Permission changes to apply
+   * @throws {SandboxStateError} If sandbox is not initialized
+   */
   protected async nativeSetPermissions(entries: PermissionEntry[]): Promise<void> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
-    }
-
     for (const entry of entries) {
       await this.sandbox.files.setPermissions(entry.path, {
         mode: entry.mode,
@@ -629,21 +986,30 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     }
   }
 
+  /**
+   * Search for files.
+   *
+   * @param pattern - Search pattern
+   * @param path - Directory to search in
+   * @returns Array of matching results
+   * @throws {SandboxStateError} If sandbox is not initialized
+   */
   protected async nativeSearch(pattern: string, path?: string): Promise<SearchResult[]> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
-    }
-
-    return this.sandbox.files.search(pattern, path);
+    return (
+      this.sandbox.files as unknown as {
+        search(options: { pattern: string; path?: string }): Promise<SearchResult[]>;
+      }
+    ).search({ pattern, path });
   }
 
   // ==================== Health Check ====================
 
+  /**
+   * Check if the sandbox is healthy.
+   *
+   * @returns true if healthy, false otherwise
+   */
   protected async nativePing(): Promise<boolean> {
-    if (!this.sandbox) {
-      return false;
-    }
-
     try {
       return await this.sandbox.health.ping();
     } catch {
@@ -651,11 +1017,13 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     }
   }
 
+  /**
+   * Get current resource metrics.
+   *
+   * @returns Current metrics
+   * @throws {SandboxStateError} If sandbox is not initialized
+   */
   protected async nativeGetMetrics(): Promise<SandboxMetrics> {
-    if (!this.sandbox) {
-      throw new Error('Sandbox not initialized');
-    }
-
     return this.sandbox.metrics.getMetrics();
   }
 }

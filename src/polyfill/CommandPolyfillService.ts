@@ -29,7 +29,9 @@ export class CommandPolyfillService {
       }
       return base64ToBytes(result.stdout);
     } catch (error) {
-      if (error instanceof FileOperationError) throw error;
+      if (error instanceof FileOperationError) {
+        throw error;
+      }
       if (error instanceof CommandExecutionError) {
         throw this.createFileError(path, error.stderr);
       }
@@ -237,10 +239,10 @@ export class CommandPolyfillService {
         if (parts.length >= 7) {
           infoMap.set(path, {
             path,
-            size: parseInt(parts[0], 10) || undefined,
-            modifiedAt: parts[1] ? new Date(parseInt(parts[1], 10) * 1000) : undefined,
-            createdAt: parts[2] ? new Date(parseInt(parts[2], 10) * 1000) : undefined,
-            mode: parseInt(parts[3], 8) || undefined,
+            size: Number.parseInt(parts[0], 10) || undefined,
+            modifiedAt: parts[1] ? new Date(Number.parseInt(parts[1], 10) * 1000) : undefined,
+            createdAt: parts[2] ? new Date(Number.parseInt(parts[2], 10) * 1000) : undefined,
+            mode: Number.parseInt(parts[3], 8) || undefined,
             owner: parts[4] || undefined,
             group: parts[5] || undefined,
             isDirectory: parts[6].includes('directory'),
@@ -389,7 +391,7 @@ export class CommandPolyfillService {
 
     // Get CPU count
     const cpuResult = await this.executor.execute('nproc 2>/dev/null || echo "1"');
-    const cpuCount = parseInt(cpuResult.stdout.trim(), 10) || 1;
+    const cpuCount = Number.parseInt(cpuResult.stdout.trim(), 10) || 1;
 
     // Get memory info from /proc/meminfo
     const memResult = await this.executor.execute('cat /proc/meminfo 2>/dev/null || echo "FAILED"');
@@ -402,11 +404,11 @@ export class CommandPolyfillService {
       const availableMatch = memResult.stdout.match(/MemAvailable:\s+(\d+)\s+kB/);
 
       if (totalMatch) {
-        memoryTotalMiB = Math.floor(parseInt(totalMatch[1], 10) / 1024);
+        memoryTotalMiB = Math.floor(Number.parseInt(totalMatch[1], 10) / 1024);
       }
       if (totalMatch && availableMatch) {
-        const total = parseInt(totalMatch[1], 10);
-        const available = parseInt(availableMatch[1], 10);
+        const total = Number.parseInt(totalMatch[1], 10);
+        const available = Number.parseInt(availableMatch[1], 10);
         memoryUsedMiB = Math.floor((total - available) / 1024);
       }
     }
@@ -442,7 +444,9 @@ export class CommandPolyfillService {
 
     for (const line of lines) {
       // Skip total line and empty lines
-      if (line.startsWith('total') || !line.trim()) continue;
+      if (line.startsWith('total') || !line.trim()) {
+        continue;
+      }
 
       // Parse ls -la format:
       // drwxr-xr-x 2 user group 4096 2024-01-15T10:30:00 filename
@@ -454,7 +458,9 @@ export class CommandPolyfillService {
         const [, type, , size, dateStr, name] = match;
 
         // Skip . and ..
-        if (name === '.' || name === '..') continue;
+        if (name === '.' || name === '..') {
+          continue;
+        }
 
         const isDirectory = type === 'd';
         const isSymlink = type === 'l';
@@ -464,7 +470,7 @@ export class CommandPolyfillService {
           path: `${basePath}/${name}`,
           isDirectory: isDirectory || isSymlink, // Treat symlinks as directories for safety
           isFile: type === '-',
-          size: parseInt(size, 10) || undefined,
+          size: Number.parseInt(size, 10) || undefined,
           modifiedAt: new Date(dateStr),
         });
       }

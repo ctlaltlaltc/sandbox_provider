@@ -15,7 +15,7 @@ describe('SandboxProviderFactory', () => {
 
       expect(sandbox).toBeInstanceOf(OpenSandboxAdapter);
       expect(sandbox.provider).toBe('opensandbox');
-      expect(sandbox.capabilities.nativeFileSystem).toBe(true);
+      expect(sandbox.capabilities.nativeFileSystem).toBe(false);
     });
 
     it('should create minimal provider adapter', () => {

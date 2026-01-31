@@ -1,7 +1,6 @@
-// Export errors
-
 // Export adapters
 export * from './adapters';
+// Export errors
 export * from './errors';
 // Export factory
 export * from './factory';

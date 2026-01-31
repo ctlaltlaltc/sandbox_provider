@@ -21,6 +21,12 @@
     "lint:fix": "biome lint --write",
     "format": "biome format --write",
     "check": "biome check --write",
+    "ci:lint": "tsc --noEmit && biome lint --error-on-warnings",
+    "ci:format": "biome format --error-on-warnings",
+    "ci:check": "biome check --error-on-warnings",
+    "ci:test": "bun test",
+    "ci:build": "bun run build",
+    "ci": "bun run ci:check && bun run ci:test && bun run ci:build",
     "prepare": "husky"
   },
   "keywords": [

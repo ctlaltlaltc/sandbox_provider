@@ -36,7 +36,9 @@ export class MockCommandExecution implements ICommandExecution {
     // Check for exact match
     if (this.commands.has(command)) {
       const result = this.commands.get(command);
-      if (result) return result;
+      if (result) {
+        return result;
+      }
     }
 
     // Check for partial match (for commands with dynamic parts)
@@ -79,7 +81,9 @@ export class MockCommandExecution implements ICommandExecution {
     await this.execute(command, options);
     return {
       sessionId: `mock-${Date.now()}`,
-      kill: async () => {},
+      kill: async () => {
+        // No-op
+      },
     };
   }
 

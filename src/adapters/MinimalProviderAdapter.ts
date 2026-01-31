@@ -334,17 +334,19 @@ export class MinimalProviderAdapter extends BaseSandboxAdapter {
     const cpuResult = await this.execute(
       'cat /proc/cpuinfo 2>/dev/null | grep processor | wc -l || echo 1'
     );
-    const cpuCount = parseInt(cpuResult.stdout.trim(), 10) || 1;
+    const cpuCount = Number.parseInt(cpuResult.stdout.trim(), 10) || 1;
 
     const memResult = await this.execute('cat /proc/meminfo 2>/dev/null || echo "MemTotal: 0 kB"');
     const memMatch = memResult.stdout.match(/MemTotal:\s+(\d+)\s+kB/);
-    const memoryTotalMiB = memMatch ? Math.floor(parseInt(memMatch[1], 10) / 1024) : 0;
+    const memoryTotalMiB = memMatch ? Math.floor(Number.parseInt(memMatch[1], 10) / 1024) : 0;
 
     // Estimate used memory (very rough approximation)
     const memFreeMatch = memResult.stdout.match(/MemFree:\s+(\d+)\s+kB/);
     const memoryUsedMiB =
       memMatch && memFreeMatch
-        ? Math.floor((parseInt(memMatch[1], 10) - parseInt(memFreeMatch[1], 10)) / 1024)
+        ? Math.floor(
+            (Number.parseInt(memMatch[1], 10) - Number.parseInt(memFreeMatch[1], 10)) / 1024
+          )
         : 0;
 
     return {

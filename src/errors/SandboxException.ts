@@ -6,9 +6,10 @@ export class SandboxException extends Error {
   constructor(
     message: string,
     public readonly code: SandboxErrorCode = 'INTERNAL_UNKNOWN_ERROR',
-    public readonly cause?: unknown
+    cause?: unknown
   ) {
-    super(message);
+    // @ts-expect-error - cause is a valid Error option in ES2022
+    super(message, { cause });
     this.name = 'SandboxException';
     Object.setPrototypeOf(this, SandboxException.prototype);
   }
