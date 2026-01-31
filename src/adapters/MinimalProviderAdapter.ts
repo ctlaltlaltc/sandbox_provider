@@ -61,7 +61,7 @@ export class MinimalProviderAdapter extends BaseSandboxAdapter {
   readonly capabilities: ProviderCapabilities = createMinimalCapabilities();
 
   private _id: SandboxId = '';
-  private _status: SandboxStatus = { state: 'Creating' };
+  protected override _status: SandboxStatus = { state: 'Creating' };
   private connection?: MinimalProviderConnection;
 
   constructor(private connectionFactory?: () => Promise<MinimalProviderConnection>) {
@@ -72,7 +72,7 @@ export class MinimalProviderAdapter extends BaseSandboxAdapter {
     return this._id;
   }
 
-  get status(): SandboxStatus {
+  override get status(): SandboxStatus {
     return this._status;
   }
 
@@ -338,12 +338,12 @@ export class MinimalProviderAdapter extends BaseSandboxAdapter {
 
     const memResult = await this.execute('cat /proc/meminfo 2>/dev/null || echo "MemTotal: 0 kB"');
     const memMatch = memResult.stdout.match(/MemTotal:\s+(\d+)\s+kB/);
-    const memoryTotalMiB = memMatch ? Math.floor(Number.parseInt(memMatch[1], 10) / 1024) : 0;
+    const memoryTotalMiB = memMatch?.[1] ? Math.floor(Number.parseInt(memMatch[1], 10) / 1024) : 0;
 
     // Estimate used memory (very rough approximation)
     const memFreeMatch = memResult.stdout.match(/MemFree:\s+(\d+)\s+kB/);
     const memoryUsedMiB =
-      memMatch && memFreeMatch
+      memMatch?.[1] && memFreeMatch?.[1]
         ? Math.floor(
             (Number.parseInt(memMatch[1], 10) - Number.parseInt(memFreeMatch[1], 10)) / 1024
           )

@@ -50,6 +50,7 @@ function createProvider(config: ProviderConfig): ISandbox {
       return new OpenSandboxAdapter({
         baseUrl: config.connection?.baseUrl,
         apiKey: config.connection?.apiKey,
+        runtime: config.connection?.['runtime'] as 'docker' | 'kubernetes' | undefined,
       });
 
     case 'minimal':

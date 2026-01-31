@@ -16,6 +16,7 @@ async function exampleWithOpenSandbox() {
     connection: {
       apiKey: process.env.OPEN_SANDBOX_API_KEY,
       baseUrl: 'http://127.0.0.1:8080',
+      runtime: 'kubernetes',
     },
   });
 
@@ -189,10 +190,12 @@ console.log('Current time:', new Date().toISOString());`,
     await sandbox.stop();
     console.log('Sandbox stopped\n');
 
-    // Cleanup - delete sandbox
-    console.log('Deleting sandbox...');
-    await sandbox.delete();
-    console.log('Sandbox deleted');
+    if (sandbox.runtime !== 'kubernetes') {
+      // Cleanup - delete sandbox
+      console.log('Deleting sandbox...');
+      await sandbox.delete();
+      console.log('Sandbox deleted');
+    }
   } finally {
     await sandbox.close();
     console.log('Connection closed');

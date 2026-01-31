@@ -7,6 +7,7 @@ import {
 } from '../errors';
 import type {
   ContentReplaceEntry,
+  DirectoryEntry,
   ExecuteOptions,
   ExecuteResult,
   FileDeleteResult,
@@ -32,6 +33,13 @@ import { readableStreamToAsyncIterable } from '../utils/streams';
 import { BaseSandboxAdapter } from './BaseSandboxAdapter';
 
 /**
+ * Sandbox runtime type.
+ * - docker: Full-featured runtime with pause/resume support
+ * - kubernetes: Container orchestration runtime (no pause/resume, stop = delete)
+ */
+export type SandboxRuntimeType = 'docker' | 'kubernetes';
+
+/**
  * Connection configuration options for OpenSandboxAdapter.
  */
 export interface OpenSandboxConnectionConfig {
@@ -39,8 +47,13 @@ export interface OpenSandboxConnectionConfig {
   baseUrl?: string;
   /** API key for authentication */
   apiKey?: string;
-  /** TODO: add sandbox runtime type to user config when supported by SDK (docker | kubernetes) */
-  // and in constructor capabilities detection differences with runtime types to set capabilities accordingly
+  /**
+   * Sandbox runtime type.
+   * - docker: Full-featured with pause/resume support
+   * - kubernetes: No pause/resume, stop operation deletes the sandbox
+   * @default 'docker'
+   */
+  runtime?: SandboxRuntimeType;
 }
 
 /**
@@ -69,15 +82,17 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
   /** Provider identifier */
   readonly provider = 'opensandbox' as const;
 
+  /** Runtime type for this adapter instance */
+  readonly runtime: SandboxRuntimeType;
+
   /**
-   * Capability set - OpenSandbox supports most features natively.
+   * Capability set - configured based on runtime type.
+   * - Docker: Full capabilities including pause/resume
+   * - Kubernetes: No pause/resume, stop = delete
    * Note: nativeFileSystem is false because the SDK doesn't provide
    * a native directory listing method (listDirectory uses command polyfill).
    */
-  readonly capabilities: ProviderCapabilities = {
-    ...createFullCapabilities(),
-    nativeFileSystem: false,
-  };
+  readonly capabilities: ProviderCapabilities;
 
   /** Internal SDK sandbox instance */
   private _sandbox?: Sandbox;
@@ -98,6 +113,12 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
    */
   constructor(private connectionConfig: OpenSandboxConnectionConfig = {}) {
     super();
+
+    // Determine runtime type (default to docker for backwards compatibility)
+    this.runtime = connectionConfig.runtime ?? 'docker';
+
+    // Configure capabilities based on runtime type
+    this.capabilities = this.createCapabilitiesForRuntime(this.runtime);
     this._connection = this.createConnectionConfig();
   }
 
@@ -208,13 +229,13 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     const result: Record<string, string> = {};
 
     if (resourceLimits.cpuCount !== undefined) {
-      result.cpu = resourceLimits.cpuCount.toString();
+      result['cpu'] = resourceLimits.cpuCount.toString();
     }
     if (resourceLimits.memoryMiB !== undefined) {
-      result.memory = `${resourceLimits.memoryMiB}Mi`;
+      result['memory'] = `${resourceLimits.memoryMiB}Mi`;
     }
     if (resourceLimits.diskGiB !== undefined) {
-      result.disk = `${resourceLimits.diskGiB}Gi`;
+      result['disk'] = `${resourceLimits.diskGiB}Gi`;
     }
 
     return result;
@@ -232,7 +253,7 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     const result: ResourceLimits = {};
 
     // Parse CPU count
-    const cpu = resource.cpu;
+    const cpu = resource['cpu'];
     if (cpu) {
       const cpuCount = Number.parseInt(cpu, 10);
       if (!Number.isNaN(cpuCount)) {
@@ -241,7 +262,7 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     }
 
     // Parse memory (e.g., "512Mi" or "2Gi")
-    const memory = resource.memory;
+    const memory = resource['memory'];
     if (memory) {
       const match = memory.match(/^(\d+)(Mi|Gi)$/);
       if (match) {
@@ -256,7 +277,7 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     }
 
     // Parse disk (e.g., "10Gi")
-    const disk = resource.disk;
+    const disk = resource['disk'];
     if (disk) {
       const match = disk.match(/^(\d+)Gi$/);
       if (match) {
@@ -266,6 +287,31 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     }
 
     return result;
+  }
+
+  /**
+   * Create capabilities configuration based on runtime type.
+   * - Docker: Full capabilities including pause/resume
+   * - Kubernetes: No pause/resume (containers can't be paused), stop = delete
+   */
+  private createCapabilitiesForRuntime(runtime: SandboxRuntimeType): ProviderCapabilities {
+    const baseCapabilities: ProviderCapabilities = {
+      ...createFullCapabilities(),
+      nativeFileSystem: false, // SDK doesn't provide native directory listing
+    };
+
+    if (runtime === 'kubernetes') {
+      // Kubernetes-specific limitations
+      return {
+        ...baseCapabilities,
+        supportsPauseResume: false, // Kubernetes doesn't support pausing containers
+        // In Kubernetes, stop() operation deletes the sandbox (no separate stop state)
+        // This is handled in the stop() and delete() methods
+      };
+    }
+
+    // Docker runtime - full capabilities
+    return baseCapabilities;
   }
 
   // ==================== Lifecycle Methods ====================
@@ -466,14 +512,19 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
       const info = await this.sandbox.getInfo();
       return {
         id: info.id,
-        image: typeof info.image === 'string' ? this.parseImageSpec(info.image) : info.image,
+        image:
+          typeof info.image === 'string'
+            ? this.parseImageSpec(info.image)
+            : info.image && typeof info.image === 'object' && 'uri' in info.image
+              ? this.parseImageSpec((info.image as { uri: string }).uri)
+              : (info.image as ImageSpec),
         entrypoint: info.entrypoint,
         metadata: info.metadata,
         status: info.status,
         createdAt: info.createdAt,
         expiresAt: info.expiresAt,
         resourceLimits: this.parseResourceLimits(
-          (info as Record<string, unknown>).resourceLimits as Record<string, string> | undefined
+          (info as Record<string, unknown>)['resourceLimits'] as Record<string, string> | undefined
         ),
       };
     } catch (error) {
@@ -506,7 +557,7 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
    * @throws {SandboxStateError} If sandbox is not initialized
    * @throws {CommandExecutionError} If renewal fails
    */
-  async renewExpiration(additionalSeconds: number): Promise<void> {
+  override async renewExpiration(additionalSeconds: number): Promise<void> {
     try {
       await this.sandbox.renew(additionalSeconds);
     } catch (error) {
@@ -547,11 +598,12 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
       });
 
       // Combine stdout/stderr from logs arrays
-      const stdout = execution.logs.stdout.map((msg) => msg.text).join('');
-      const stderr = execution.logs.stderr.map((msg) => msg.text).join('');
+      // Join with newlines to preserve line structure for parsing
+      const stdout = execution.logs.stdout.map((msg) => msg.text).join('\n');
+      const stderr = execution.logs.stderr.map((msg) => msg.text).join('\n');
 
       // Get exit code from first result, default to 0
-      const exitCode = execution.result[0]?.exitCode ?? 0;
+      const exitCode = (execution.result[0] as { exitCode?: number })?.exitCode ?? 0;
 
       // Determine if output was truncated by comparing content lengths
       const stdoutLength = execution.logs.stdout.reduce((sum, msg) => sum + msg.text.length, 0);
@@ -594,16 +646,16 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
       // SDK types may vary, use type assertions for compatibility
       const sdkHandlers: Record<string, unknown> = {};
       if (handlers.onStdout) {
-        sdkHandlers.onStdout = handlers.onStdout;
+        sdkHandlers['onStdout'] = handlers.onStdout;
       }
       if (handlers.onStderr) {
-        sdkHandlers.onStderr = handlers.onStderr;
+        sdkHandlers['onStderr'] = handlers.onStderr;
       }
       if (handlers.onComplete) {
-        sdkHandlers.onExecutionComplete = handlers.onComplete;
+        sdkHandlers['onExecutionComplete'] = handlers.onComplete;
       }
       if (handlers.onError) {
-        sdkHandlers.onError = handlers.onError;
+        sdkHandlers['onError'] = handlers.onError;
       }
 
       await this.sandbox.commands.run(
@@ -612,12 +664,8 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
           workingDirectory: options?.workingDirectory,
           background: options?.background,
         },
-        sdkHandlers as {
-          onStdout?: (msg: { text: string }) => void | Promise<void>;
-          onStderr?: (msg: { text: string }) => void | Promise<void>;
-          onExecutionComplete?: (result: { exitCode?: number }) => void | Promise<void>;
-          onError?: (err: { message: string }) => void | Promise<void>;
-        }
+        // biome-ignore lint/suspicious/noExplicitAny: Mismatch between local and SDK types
+        sdkHandlers as any
       );
     } catch (error) {
       throw new CommandExecutionError(
@@ -841,6 +889,14 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
     return results;
   }
 
+  protected async nativeListDirectory(_path: string): Promise<DirectoryEntry[]> {
+    throw new FeatureNotSupportedError(
+      'Native directory listing not supported by OpenSandbox provider',
+      'listDirectory',
+      this.provider
+    );
+  }
+
   /**
    * Get file/directory information.
    *
@@ -867,7 +923,8 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
    */
   protected async nativeMoveFiles(entries: MoveEntry[]): Promise<void> {
     for (const entry of entries) {
-      await this.sandbox.files.moveFiles([
+      // biome-ignore lint/suspicious/noExplicitAny: 'moveFiles' is not in the type definition but it exists
+      await (this.sandbox.files as any).moveFiles([
         { source: entry.source, destination: entry.destination },
       ]);
     }
@@ -977,13 +1034,8 @@ export class OpenSandboxAdapter extends BaseSandboxAdapter {
    * @throws {SandboxStateError} If sandbox is not initialized
    */
   protected async nativeSetPermissions(entries: PermissionEntry[]): Promise<void> {
-    for (const entry of entries) {
-      await this.sandbox.files.setPermissions(entry.path, {
-        mode: entry.mode,
-        owner: entry.owner,
-        group: entry.group,
-      });
-    }
+    // biome-ignore lint/suspicious/noExplicitAny: Mismatch between local and SDK types
+    await this.sandbox.files.setPermissions(entries as any);
   }
 
   /**

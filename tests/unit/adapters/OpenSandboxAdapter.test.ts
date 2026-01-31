@@ -360,4 +360,106 @@ describe('OpenSandboxAdapter', () => {
       }
     });
   });
+
+  describe('Runtime Configuration', () => {
+    it('should default to docker runtime', () => {
+      const adapter = new OpenSandboxAdapter();
+
+      expect(adapter.runtime).toBe('docker');
+    });
+
+    it('should accept docker runtime explicitly', () => {
+      const adapter = new OpenSandboxAdapter({ runtime: 'docker' });
+
+      expect(adapter.runtime).toBe('docker');
+    });
+
+    it('should accept kubernetes runtime', () => {
+      const adapter = new OpenSandboxAdapter({ runtime: 'kubernetes' });
+
+      expect(adapter.runtime).toBe('kubernetes');
+    });
+
+    it('should have full capabilities in docker runtime', () => {
+      const adapter = new OpenSandboxAdapter({ runtime: 'docker' });
+
+      expect(adapter.capabilities.supportsPauseResume).toBe(true);
+      expect(adapter.capabilities.supportsBackgroundExecution).toBe(true);
+      expect(adapter.capabilities.supportsStreamingOutput).toBe(true);
+    });
+
+    it('should disable pause/resume in kubernetes runtime', () => {
+      const adapter = new OpenSandboxAdapter({ runtime: 'kubernetes' });
+
+      expect(adapter.capabilities.supportsPauseResume).toBe(false);
+      expect(adapter.capabilities.supportsBackgroundExecution).toBe(true);
+      expect(adapter.capabilities.supportsStreamingOutput).toBe(true);
+    });
+
+    it('should preserve common capabilities across runtimes', () => {
+      const dockerAdapter = new OpenSandboxAdapter({ runtime: 'docker' });
+      const k8sAdapter = new OpenSandboxAdapter({ runtime: 'kubernetes' });
+
+      // Both should have these capabilities
+      const commonCapabilities = [
+        'nativeHealthCheck',
+        'nativeMetrics',
+        'supportsStreamingTransfer',
+        'supportsBatchOperations',
+        'supportsPermissions',
+        'supportsSearch',
+        'supportsRenews',
+      ] as const;
+
+      for (const cap of commonCapabilities) {
+        expect(dockerAdapter.capabilities[cap]).toBe(true);
+        expect(k8sAdapter.capabilities[cap]).toBe(true);
+      }
+    });
+
+    it('should report correct provider for both runtimes', () => {
+      const dockerAdapter = new OpenSandboxAdapter({ runtime: 'docker' });
+      const k8sAdapter = new OpenSandboxAdapter({ runtime: 'kubernetes' });
+
+      expect(dockerAdapter.provider).toBe('opensandbox');
+      expect(k8sAdapter.provider).toBe('opensandbox');
+    });
+
+    it('should handle runtime with other connection config options', () => {
+      const adapter = new OpenSandboxAdapter({
+        baseUrl: 'https://api.example.com',
+        apiKey: 'test-api-key',
+        runtime: 'kubernetes',
+      });
+
+      expect(adapter.runtime).toBe('kubernetes');
+      expect(adapter.connectionState).toBe('disconnected');
+    });
+  });
+
+  describe('Runtime State Transitions', () => {
+    it('should track runtime type independently of connection state', () => {
+      const dockerAdapter = new OpenSandboxAdapter({ runtime: 'docker' });
+      const k8sAdapter = new OpenSandboxAdapter({ runtime: 'kubernetes' });
+
+      // Both start disconnected
+      expect(dockerAdapter.connectionState).toBe('disconnected');
+      expect(k8sAdapter.connectionState).toBe('disconnected');
+
+      // Runtime types are preserved
+      expect(dockerAdapter.runtime).toBe('docker');
+      expect(k8sAdapter.runtime).toBe('kubernetes');
+    });
+
+    it('should maintain runtime through lifecycle operations', async () => {
+      const adapter = new OpenSandboxAdapter({ runtime: 'kubernetes' });
+
+      // Runtime is immutable
+      expect(adapter.runtime).toBe('kubernetes');
+
+      // After close, runtime should still be preserved
+      await adapter.close();
+      expect(adapter.runtime).toBe('kubernetes');
+    });
+  });
 });

@@ -11,8 +11,12 @@
       "types": "./dist/index.d.ts"
     }
   },
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "build": "bun build ./src/index.ts --outdir ./dist --target node",
+    "build": "bun run build:types && bun build ./src/index.ts --outdir ./dist --target node",
+    "build:types": "tsc -p tsconfig.json --outDir ./dist --emitDeclarationOnly",
     "dev": "bun run --watch src/index.ts",
     "test": "bun test",
     "test:watch": "bun test --watch",

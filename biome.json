@@ -28,6 +28,7 @@
     "rules": {
       "recommended": true,
       "complexity": {
+        "useLiteralKeys": "off",
         "noExcessiveCognitiveComplexity": {
           "level": "warn",
           "options": { "maxAllowedComplexity": 30 }

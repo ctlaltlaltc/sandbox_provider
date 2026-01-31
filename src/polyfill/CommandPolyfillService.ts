@@ -33,7 +33,7 @@ export class CommandPolyfillService {
         throw error;
       }
       if (error instanceof CommandExecutionError) {
-        throw this.createFileError(path, error.stderr);
+        throw this.createFileError(path, error.stderr ?? '');
       }
       throw error;
     }
@@ -239,15 +239,15 @@ export class CommandPolyfillService {
         if (parts.length >= 7) {
           infoMap.set(path, {
             path,
-            size: Number.parseInt(parts[0], 10) || undefined,
-            modifiedAt: parts[1] ? new Date(Number.parseInt(parts[1], 10) * 1000) : undefined,
-            createdAt: parts[2] ? new Date(Number.parseInt(parts[2], 10) * 1000) : undefined,
-            mode: Number.parseInt(parts[3], 8) || undefined,
+            size: Number.parseInt(parts[0] ?? '', 10) || undefined,
+            modifiedAt: parts[1] ? new Date(Number.parseInt(parts[1] ?? '', 10) * 1000) : undefined,
+            createdAt: parts[2] ? new Date(Number.parseInt(parts[2] ?? '', 10) * 1000) : undefined,
+            mode: Number.parseInt(parts[3] ?? '', 8) || undefined,
             owner: parts[4] || undefined,
             group: parts[5] || undefined,
-            isDirectory: parts[6].includes('directory'),
-            isFile: parts[6].includes('regular file'),
-            isSymlink: parts[6].includes('symbolic link'),
+            isDirectory: parts[6]?.includes('directory') ?? false,
+            isFile: parts[6]?.includes('regular file') ?? false,
+            isSymlink: parts[6]?.includes('symbolic link') ?? false,
           });
         }
       } catch (_error) {
@@ -403,10 +403,10 @@ export class CommandPolyfillService {
       const totalMatch = memResult.stdout.match(/MemTotal:\s+(\d+)\s+kB/);
       const availableMatch = memResult.stdout.match(/MemAvailable:\s+(\d+)\s+kB/);
 
-      if (totalMatch) {
+      if (totalMatch?.[1]) {
         memoryTotalMiB = Math.floor(Number.parseInt(totalMatch[1], 10) / 1024);
       }
-      if (totalMatch && availableMatch) {
+      if (totalMatch?.[1] && availableMatch?.[1]) {
         const total = Number.parseInt(totalMatch[1], 10);
         const available = Number.parseInt(availableMatch[1], 10);
         memoryUsedMiB = Math.floor((total - available) / 1024);
@@ -458,7 +458,7 @@ export class CommandPolyfillService {
         const [, type, , size, dateStr, name] = match;
 
         // Skip . and ..
-        if (name === '.' || name === '..') {
+        if (!name || name === '.' || name === '..') {
           continue;
         }
 
@@ -470,8 +470,8 @@ export class CommandPolyfillService {
           path: `${basePath}/${name}`,
           isDirectory: isDirectory || isSymlink, // Treat symlinks as directories for safety
           isFile: type === '-',
-          size: Number.parseInt(size, 10) || undefined,
-          modifiedAt: new Date(dateStr),
+          size: Number.parseInt(size ?? '', 10) || undefined,
+          modifiedAt: dateStr ? new Date(dateStr) : undefined,
         });
       }
     }
