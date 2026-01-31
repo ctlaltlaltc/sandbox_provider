@@ -1,0 +1,53 @@
+src/factory/SandboxProviderFactory.ts
+  830ad42fdcfa1999 53
+src/adapters/OpenSandboxAdapter.ts
+  a51f0fb4c54abf31 35-40,50-55,84-86,88-90,115-120,291-315
+src/adapters/index.ts
+  a51f0fb4c54abf31 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.0.36",
+  "base_commit_sha": "0ba71a5b1834268b95a7898a564ff99cdff75b1d",
+  "prompts": {
+    "830ad42fdcfa1999": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "84007328-fcdb-4e52-ada9-ebe3d4d88c0c",
+        "model": "kimi-for-coding"
+      },
+      "human_author": "Jon <ljp@sangfor.com.cn>",
+      "messages": [],
+      "total_additions": 1,
+      "total_deletions": 0,
+      "accepted_lines": 1,
+      "overriden_lines": 0
+    },
+    "9237ef095ae51cff": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "230acfae-7cdc-408c-944d-2d126ac85ff8",
+        "model": "kimi-for-coding"
+      },
+      "human_author": "Jon <ljp@sangfor.com.cn>",
+      "messages": [],
+      "total_additions": 73,
+      "total_deletions": 30,
+      "accepted_lines": 7,
+      "overriden_lines": 0
+    },
+    "a51f0fb4c54abf31": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6704bb35-8992-4351-b9a3-e428445040f3",
+        "model": "kimi-for-coding"
+      },
+      "human_author": "Jon <ljp@sangfor.com.cn>",
+      "messages": [],
+      "total_additions": 156,
+      "total_deletions": 30,
+      "accepted_lines": 54,
+      "overriden_lines": 0
+    }
+  }
+}
